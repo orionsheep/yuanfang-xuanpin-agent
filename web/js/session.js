@@ -34,6 +34,11 @@ export async function api(path, body) {
     throw new Error('连不上服务端，请确认 python -m xuanpin.server 还在运行。');
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && data.login) {
+    ui.gate = true;     // 设了访问口令：先输口令
+    invalidate();
+    throw Object.assign(new Error(data.error), { quiet: true });
+  }
   if (!res.ok) throw new Error(data.error || `请求失败（${res.status}）`);
   return data;
 }

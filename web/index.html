@@ -54,6 +54,17 @@
 
     <aside class="inspector" id="inspector" aria-label="品类卡、研究员和来源"></aside>
   </div>
+  <form class="gate" id="gate" hidden>
+    <div class="gate-box">
+      <img src="assets/yonglian-seal.png" width="44" height="44" alt="">
+      <h1>选品研究台</h1>
+      <p>这个研究台设了访问口令，输一次，12 小时内不用再输。</p>
+      <label class="sr-only" for="gate-key">访问口令</label>
+      <input id="gate-key" type="password" autocomplete="current-password" placeholder="访问口令">
+      <p class="gate-error" id="gate-error" role="alert"></p>
+      <button class="new-btn" type="submit">进入</button>
+    </div>
+  </form>
   <div class="tip" id="tip" role="tooltip" hidden></div>
   <noscript>这个页面需要启用 JavaScript。</noscript>
   <script type="module" src="js/app.js"></script>

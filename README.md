@@ -101,7 +101,9 @@ uv run python -m xuanpin.sample trace_20261217_012246 yunnan-blueberry
 - `CLAUDE_CONFIG_DIR` 指向项目内的 `.agent-home/`，不读取开发者本机的 `~/.claude`（设置、登录态、全局记忆）。
 - `setting_sources=["project"]`，只加载本项目的剧本。
 - `permission_mode="dontAsk"`，只放行搜索、子 agent 和本项目的 4 个 MCP 工具，没有 Bash 和写文件权限。
-- 服务端只监听 127.0.0.1。接口没有鉴权，而新建会话会花 API 的钱，不要直接开放到公网。
+- 服务端默认只监听 127.0.0.1。要让别人访问（`XUANPIN_HOST=0.0.0.0`，或者用域名经 nginx 转发），必须在 `.env` 设 `XUANPIN_ACCESS_KEY`，否则不启动：新建调研要花 API 的钱。页面输一次口令，12 小时内有效。
+- 只接受用本机地址、`XUANPIN_ALLOWED_HOSTS` 里的域名访问（监听本机以外的地址时也接受 IP），挡住 DNS 重绑定：恶意网站把自己的域名解析到 127.0.0.1 也调不动接口。
+- 每个响应都带 `X-Frame-Options: DENY` 等头，别的网站不能把页面嵌进去骗人点按钮。代码在 `xuanpin/guard.py`。
 - 读网页用自己的 `read_page`，不用内置的 WebFetch：后者强制 https、只认 UTF-8、连不上要等 30 秒，很多地方政府和批发市场的网站读不了。它会拒绝本机和内网的网址。
 - API Key 无效时 6 秒内退出，不会等 CLI 重试十次。
 

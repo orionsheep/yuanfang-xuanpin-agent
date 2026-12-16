@@ -7,9 +7,10 @@
     GET  /api/sessions/{id}/stream      SSE：从第 from 条事件开始推送，会话运行期间一直保持
     POST /api/sessions/{id}/messages    {prompt} 追问
     POST /api/sessions/{id}/stop        停止当前这一轮
+    POST /api/login                     {key} 输访问口令（设了 XUANPIN_ACCESS_KEY 时）
     GET  /                              前端页面（web/ 目录）
 
-默认只监听 127.0.0.1：接口没有鉴权，而新建会话会花 API 的钱。
+默认只监听 127.0.0.1。要让别人访问，见 guard.py：必须设访问口令，否则不启动。
 """
 
 from __future__ import annotations
@@ -31,7 +32,8 @@ from starlette.staticfiles import StaticFiles
 
 from .agent import SKILLS
 from .catalog import MAIN_AGENT_LABEL, agent_info, skill_info
-from .config import PROJECT_ROOT, load_settings
+from .config import PROJECT_ROOT, Settings, load_settings
+from .guard import Access, Guard, session_cookie
 from .sessions import SessionError, SessionManager
 from .subagents import SUBAGENTS
 
@@ -49,19 +51,30 @@ def _manager(request: Request) -> SessionManager:
     return request.app.state.manager
 
 
-async def _prompt(request: Request) -> str:
-    """读 POST 的 JSON 里的 prompt。同时挡掉别的网页发来的跨站请求：
-    只收 JSON（浏览器跨站发 JSON 要先预检，这里不回应预检），带 Origin 的必须是本站。"""
+def _same_site(request: Request) -> None:
+    """挡掉别的网页发来的跨站请求：带 Origin 的必须是本站。"""
     origin = request.headers.get("origin")
     if origin and urlsplit(origin).netloc != request.headers.get("host"):
         raise SessionError(403, "不接受来自其他站点的请求。")
+
+
+async def _body(request: Request) -> dict[str, Any]:
+    """读 POST 的 JSON。只收 JSON：浏览器跨站发 JSON 要先预检，这里不回应预检。"""
+    _same_site(request)
     if "application/json" not in request.headers.get("content-type", ""):
         raise SessionError(415, "请求体必须是 JSON。")
     try:
         body = await request.json()
     except ValueError:
         raise SessionError(400, "请求体不是合法的 JSON。") from None
-    prompt = str((body or {}).get("prompt") or "").strip() if isinstance(body, dict) else ""
+    if not isinstance(body, dict):
+        raise SessionError(400, "请求体必须是 JSON 对象。")
+    return body
+
+
+async def _prompt(request: Request) -> str:
+    body = await _body(request)
+    prompt = str(body.get("prompt") or "").strip()
     if not prompt:
         raise SessionError(400, "问题不能为空。")
     if len(prompt) > PROMPT_LIMIT:
@@ -109,10 +122,26 @@ async def messages(request: Request) -> JSONResponse:
 
 
 async def stop(request: Request) -> JSONResponse:
-    origin = request.headers.get("origin")
-    if origin and urlsplit(origin).netloc != request.headers.get("host"):
-        return _error(403, "不接受来自其他站点的请求。")
+    try:
+        _same_site(request)
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
     return JSONResponse({"stopping": await _manager(request).stop(request.path_params["sid"])})
+
+
+async def login(request: Request) -> JSONResponse:
+    access: Access = request.app.state.access
+    try:
+        body = await _body(request)
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+    if not access.key:
+        return JSONResponse({"ok": True})
+    if not access.key_ok(body.get("key")):
+        await asyncio.sleep(1)   # 慢一点，猜口令就难了
+        return _error(401, "口令不对。")
+    secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    return JSONResponse({"ok": True}, headers={"set-cookie": session_cookie(access.open_session(), secure)})
 
 
 def _sse(data: Any, event: str | None = None, event_id: int | None = None) -> str:
@@ -165,31 +194,41 @@ class _Static(StaticFiles):
         return response
 
 
-@contextlib.asynccontextmanager
-async def lifespan(app: Starlette):
-    app.state.manager = SessionManager(load_settings())
-    try:
-        yield
-    finally:
-        await app.state.manager.shutdown()
+def create_app(settings: Settings | None = None, access: Access | None = None) -> Guard:
+    """settings、access 留空时从 .env 读；测试时传进来。"""
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: Starlette):
+        app.state.manager = SessionManager(settings or load_settings())
+        try:
+            yield
+        finally:
+            await app.state.manager.shutdown()
+
+    inner = Starlette(lifespan=lifespan, routes=ROUTES)
+    inner.state.access = access or Access.from_env(HOST)
+    return Guard(inner, inner.state.access)
 
 
-app = Starlette(
-    lifespan=lifespan,
-    routes=[
-        Route("/api/meta", meta),
-        Route("/api/sessions", sessions, methods=["GET", "POST"]),
-        Route("/api/sessions/{sid}", session),
-        Route("/api/sessions/{sid}/stream", stream),
-        Route("/api/sessions/{sid}/messages", messages, methods=["POST"]),
-        Route("/api/sessions/{sid}/stop", stop, methods=["POST"]),
-        Mount("/", _Static(directory=WEB_DIR, html=True, check_dir=False)),
-    ],
-)
+ROUTES = [
+    Route("/api/login", login, methods=["POST"]),
+    Route("/api/meta", meta),
+    Route("/api/sessions", sessions, methods=["GET", "POST"]),
+    Route("/api/sessions/{sid}", session),
+    Route("/api/sessions/{sid}/stream", stream),
+    Route("/api/sessions/{sid}/messages", messages, methods=["POST"]),
+    Route("/api/sessions/{sid}/stop", stop, methods=["POST"]),
+    Mount("/", _Static(directory=WEB_DIR, html=True, check_dir=False)),
+]
+app = create_app()
 
 
 def main() -> None:
-    print(f"选品研究台：http://{HOST}:{PORT}")
+    problem = app.access.problem()
+    if problem:
+        raise SystemExit(problem)
+    shown = "127.0.0.1" if HOST in ("0.0.0.0", "::") else HOST
+    print(f"选品研究台：http://{shown}:{PORT}" + ("（需要访问口令）" if app.access.key else ""))
     uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
 
 

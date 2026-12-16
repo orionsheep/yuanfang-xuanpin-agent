@@ -21,6 +21,7 @@ export const ui = {
   rail: false,            // 窄屏时会话列表抽屉是否打开
   squadFolded: prefs.get('squad') === 'folded',   // 研究小队收起来了，只留一行标题
   error: '',              // 顶部的错误条
+  gate: false,            // 设了访问口令、还没输：整页只显示口令框
 };
 
 export function resetSelection() {

@@ -59,7 +59,7 @@ async function guard(work) {
     await work();
     ui.error = '';
   } catch (err) {
-    ui.error = err.message;
+    ui.error = err.quiet ? '' : err.message;
   }
   invalidate();
 }
@@ -243,9 +243,34 @@ window.addEventListener('keydown', (e) => {
   actions.togglePlay();
 });
 
+// ---------- 访问口令 ----------
+
+function drawGate() {
+  const gate = $('gate');
+  gate.hidden = !ui.gate;
+  if (ui.gate && !gate._shown) {
+    gate._shown = true;
+    $('gate-key').focus();
+  }
+}
+
+$('gate').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const key = $('gate-key').value;
+  if (!key) return;
+  try {
+    await api('/api/login', { key });
+    location.reload();
+  } catch (err) {
+    setText($('gate-error'), err.message);
+    $('gate-key').select();
+  }
+});
+
 // ---------- 启动 ----------
 
 onDraw(() => {
+  drawGate();
   drawTop();
   drawRail();
   squad.draw();

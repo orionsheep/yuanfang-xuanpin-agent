@@ -548,3 +548,14 @@ button.act:hover { background: var(--pale); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- 访问口令 ---------- */
+.gate { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: var(--paper); }
+.gate[hidden] { display: none; }
+.gate-box { display: flex; flex-direction: column; gap: 12px; width: min(360px, 100%); padding: 26px 24px 22px; background: var(--surface); border: 3px solid var(--edge); box-shadow: 6px 6px 0 var(--drop); }
+.gate-box img { width: 44px; height: 44px; }
+.gate-box h1 { margin: 0; font-size: 20px; }
+.gate-box p { margin: 0; color: var(--ink-2); line-height: 1.6; }
+.gate-box input { height: 40px; padding: 0 10px; border: 2px solid var(--edge); background: var(--paper); color: var(--ink); font: inherit; }
+.gate-box .gate-error { min-height: 1.6em; color: var(--red-text); font-weight: 600; }
+.gate-box .new-btn { margin: 0; }
