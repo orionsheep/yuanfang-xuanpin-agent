@@ -1,0 +1,264 @@
+"""会话：一次对话（可以多轮追问）对应一个轨迹文件。
+
+SessionManager 列出和读取磁盘上的会话，并管理正在运行的 LiveSession；
+LiveSession 在一个后台任务里持有 SDK 客户端，把记录写盘、转成事件、推给订阅者（SSE）。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from pathlib import Path
+from typing import Any, Iterator
+
+from claude_agent_sdk import ClaudeSDKClient
+
+from .agent import build_options
+from .config import PROJECT_ROOT, Settings
+from .events import Normalizer, summarize
+from .recorder import Recorder, dump, new_trace_path, now
+
+SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+SAMPLE_DIR = PROJECT_ROOT / "samples"
+IDLE_SECONDS = 20 * 60      # 一轮结束后 SDK 进程再留这么久，方便追问
+STOP_GRACE_SECONDS = 20     # 点了停止之后最多等这么久，还不结束就强制结束
+
+
+class SessionError(Exception):
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+def read_records(path: Path) -> Iterator[dict[str, Any]]:
+    with path.open(encoding="utf-8") as fp:
+        for line in fp:
+            # 旧轨迹里每个思考 token 都有一条系统消息，占了三分之二的行数，前端用不到
+            if not line.strip() or '"subtype": "thinking_tokens"' in line:
+                continue
+            try:
+                yield json.loads(line)
+            except ValueError:
+                continue
+
+
+class LiveSession:
+    def __init__(self, manager: "SessionManager", sid: str, path: Path, resume: str | None = None) -> None:
+        self.manager = manager
+        self.id = sid
+        self.path = path
+        self.resume = resume
+        self.recorder = Recorder()
+        self.normalizer = Normalizer(str(PROJECT_ROOT))
+        self.events: list[dict[str, Any]] = []
+        if path.exists():
+            for rec in read_records(path):
+                self.events.extend(self.normalizer.feed(rec))
+        self._fp = path.open("a", encoding="utf-8")
+        self.subscribers: set[asyncio.Queue] = set()
+        self.inbox: asyncio.Queue[str | None] = asyncio.Queue()
+        self.state = "starting"       # starting → running ⇄ idle → closed
+        self.client: ClaudeSDKClient | None = None
+        self.task: asyncio.Task | None = None
+        self._watchdog: asyncio.Task | None = None
+
+    # ----- 对外 -----
+
+    def start(self, prompt: str) -> None:
+        self.state = "running"
+        self.task = asyncio.create_task(self._main(prompt))
+
+    def send(self, prompt: str) -> None:
+        if self.state != "idle":
+            raise SessionError(409, "研究员还在忙，等这一轮结束再追问。")
+        self.state = "running"
+        self.inbox.put_nowait(prompt)
+
+    async def stop(self) -> bool:
+        if self.state != "running" or self.normalizer.stopping:
+            return False
+        self.write({"kind": "stopped"})
+        self._watchdog = asyncio.create_task(self._force_stop())
+        if self.client:
+            try:
+                await asyncio.wait_for(self.client.interrupt(), 10)
+            except Exception:  # 打断失败就等看门狗强制结束
+                pass
+        return True
+
+    def subscribe(self, start: int) -> tuple[asyncio.Queue, list[dict[str, Any]]]:
+        queue: asyncio.Queue = asyncio.Queue()
+        backlog = self.events[start:]
+        self.subscribers.add(queue)
+        return queue, backlog
+
+    # ----- 内部 -----
+
+    def write(self, rec: dict[str, Any]) -> None:
+        rec = {"t": now(), **rec}
+        self._fp.write(dump(rec))
+        self._fp.flush()
+        events = self.normalizer.feed(rec)
+        self.events.extend(events)
+        for queue in self.subscribers:
+            for event in events:
+                queue.put_nowait(("event", event))
+
+    def _set_state(self, state: str) -> None:
+        self.state = state
+        for queue in self.subscribers:
+            queue.put_nowait(("state", {"state": state}))
+
+    async def _force_stop(self) -> None:
+        await asyncio.sleep(STOP_GRACE_SECONDS)
+        if self.state == "running" and self.task:
+            self.task.cancel()
+
+    async def _main(self, prompt: str | None) -> None:
+        stderr_lines: list[str] = []
+        options = build_options(self.manager.settings, stderr=stderr_lines.append, resume=self.resume, partial=True)
+        try:
+            if self.normalizer.turn_open:  # 接着一个没正常结束的会话继续：先把上一轮收尾
+                self.write({"kind": "error", "message": "上一轮没有正常结束。"})
+            async with ClaudeSDKClient(options=options) as client:
+                self.client = client
+                while prompt is not None:
+                    self._set_state("running")
+                    self.write({"kind": "prompt", "text": prompt})
+                    await client.query(prompt)
+                    fatal = False
+                    async for msg in client.receive_response():
+                        for rec in self.recorder.handle(msg):
+                            self.write(rec)
+                            fatal = fatal or bool(rec.get("fatal"))
+                        if fatal:
+                            break
+                    if fatal:
+                        break
+                    if self.normalizer.turn_open:  # 消息流结束了却没有 result
+                        self.write({"kind": "error", "message": "运行意外中断，没有收到结果。"})
+                    if self._watchdog:
+                        self._watchdog.cancel()
+                        self._watchdog = None
+                    self._set_state("idle")
+                    try:
+                        prompt = await asyncio.wait_for(self.inbox.get(), IDLE_SECONDS)
+                    except asyncio.TimeoutError:
+                        prompt = None
+        except asyncio.CancelledError:
+            if self.normalizer.turn_open:
+                self.write({"kind": "error", "message": "已强制结束这一轮。"})
+        except Exception as exc:
+            tail = " ｜ ".join(line.strip() for line in stderr_lines[-3:] if line.strip())
+            message = f"运行出错：{type(exc).__name__}: {exc}" + (f"（{tail}）" if tail else "")
+            if self.normalizer.turn_open:
+                self.write({"kind": "error", "message": message})
+        finally:
+            self.client = None
+            if self._watchdog:
+                self._watchdog.cancel()
+            self._set_state("closed")
+            self._fp.close()
+            self.manager.live.pop(self.id, None)
+
+
+class SessionManager:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.trace_dir = settings.output_dir / "traces"
+        self.live: dict[str, LiveSession] = {}
+        self._cache: dict[str, tuple[tuple[int, int], list[dict[str, Any]]]] = {}
+
+    # ----- 读 -----
+
+    def _files(self) -> dict[str, tuple[Path, bool]]:
+        """会话 id → (轨迹文件, 是否示例)。id 只来自目录列表，不会把用户输入拼进路径。"""
+        files: dict[str, tuple[Path, bool]] = {}
+        for directory, prefix, sample in ((SAMPLE_DIR, "sample-", True), (self.trace_dir, "", False)):
+            if directory.is_dir():
+                for path in directory.glob("*.jsonl"):
+                    sid = f"{prefix}{path.stem}"
+                    if SAFE_ID.match(sid):
+                        files[sid] = (path, sample)
+        return files
+
+    def _events(self, sid: str, path: Path) -> list[dict[str, Any]]:
+        if sid in self.live:
+            return self.live[sid].events
+        stat = path.stat()
+        key = (stat.st_mtime_ns, stat.st_size)
+        cached = self._cache.get(sid)
+        if cached and cached[0] == key:
+            return cached[1]
+        normalizer = Normalizer(str(PROJECT_ROOT))
+        events: list[dict[str, Any]] = []
+        for rec in read_records(path):
+            events.extend(normalizer.feed(rec))
+        self._cache[sid] = (key, events)
+        return events
+
+    def _summary(self, sid: str, path: Path, sample: bool) -> dict[str, Any]:
+        summary = summarize(self._events(sid, path))
+        live = self.live.get(sid)
+        if summary["status"] == "running" and not live:
+            summary["status"] = "interrupted"   # 服务重启等原因，这一轮没有跑完
+        sdk_session = summary.pop("sdk_session", None)
+        can_continue = live.state == "idle" if live else bool(sdk_session) and not sample
+        return {**summary, "id": sid, "sample": sample, "live": bool(live),
+                "state": live.state if live else "closed", "can_continue": can_continue}
+
+    def list(self) -> list[dict[str, Any]]:
+        rows = [self._summary(sid, path, sample) for sid, (path, sample) in self._files().items()]
+        rows = [r for r in rows if r["status"] != "empty"]
+        return sorted(rows, key=lambda r: (r["sample"], -(r["started"] or 0)))
+
+    def get(self, sid: str) -> dict[str, Any] | None:
+        found = self._files().get(sid)
+        if not found:
+            return None
+        path, sample = found
+        return {**self._summary(sid, path, sample), "events": self._events(sid, path)}
+
+    # ----- 写 -----
+
+    def create(self, prompt: str) -> str:
+        self._require_key()
+        path = new_trace_path(self.settings.output_dir)
+        session = LiveSession(self, path.stem, path)
+        self.live[session.id] = session
+        session.start(prompt)
+        return session.id
+
+    def follow_up(self, sid: str, prompt: str) -> None:
+        live = self.live.get(sid)
+        if live:
+            live.send(prompt)
+            return
+        found = self._files().get(sid)
+        if not found:
+            raise SessionError(404, "找不到这个会话。")
+        path, sample = found
+        sdk_session = summarize(self._events(sid, path)).get("sdk_session")
+        if sample or not sdk_session:
+            raise SessionError(409, "这个会话不能继续追问，请新建一个调研。")
+        self._require_key()
+        session = LiveSession(self, sid, path, resume=sdk_session)
+        self.live[sid] = session
+        session.start(prompt)
+
+    async def stop(self, sid: str) -> bool:
+        live = self.live.get(sid)
+        return await live.stop() if live else False
+
+    async def shutdown(self) -> None:
+        tasks = [s.task for s in self.live.values() if s.task]
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    def _require_key(self) -> None:
+        if not self.settings.deepseek_api_key:
+            raise SessionError(400, "缺少 DEEPSEEK_API_KEY：复制 .env.example 为 .env 并填入 DeepSeek 的 API Key。")
