@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from claude_agent_sdk import ProcessError
 
 from xuanpin import sessions
 from xuanpin.config import load_settings
@@ -43,3 +44,11 @@ def test_sample_cannot_be_continued(manager):
 @pytest.mark.parametrize("sid", ["../secret", "secret", "", "done.jsonl", "/etc/passwd"])
 def test_only_listed_sessions_can_be_read(manager, sid):
     assert manager.get(sid) is None
+
+
+def test_errors_are_explained():
+    killed = ProcessError("Command failed with exit code 143", exit_code=143, stderr="Check stderr output for details")
+    assert "服务被关掉" in sessions.explain(killed, [])
+    other = ProcessError("Command failed with exit code 1", exit_code=1, stderr="Check stderr output for details")
+    assert sessions.explain(other, ['[claude-code:unrecognized_model] {"model":"deepseek"}', "余额不足\n"]) \
+        == "运行出错：Command failed with exit code 1 (exit code: 1)（余额不足）"

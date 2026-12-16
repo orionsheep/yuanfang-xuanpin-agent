@@ -130,7 +130,7 @@ b, strong { font-weight: 700; }
 .pill { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px 0 9px; border: 2px solid rgb(255 255 255 / 45%); color: #fff; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
 .pill .icon { width: 13px; height: 13px; stroke-width: 3; }
 .pill.running { background: #CFE7DD; border-color: #CFE7DD; color: #14171A; }
-.pill.bad { background: var(--red); border-color: var(--red); }
+.pill.bad { background: var(--red); border-color: var(--red); color: #fff; }
 .pill.bad .bad { color: #fff; }
 .dot { width: 8px; height: 8px; background: var(--search); flex: none; }
 .pill .dot { background: #0F6F68; }
@@ -204,7 +204,7 @@ button.lane-label:hover .sprite { background: #fff; }
 .span, .wait, .bar { position: absolute; left: calc(var(--s) / var(--d) * 100%); width: calc((var(--e, var(--now)) - var(--s)) / var(--d) * 100%); }
 .span { top: 0; bottom: 0; min-width: 3px; background: var(--span); border: 1.5px solid var(--edge); }
 .wait { top: 8px; bottom: 8px; background: repeating-linear-gradient(135deg, var(--line-strong) 0 2px, transparent 2px 7px); }
-.bar { top: calc(3px + (100% - 6px) * var(--row) / var(--rows, 4) + .5px); height: calc((100% - 6px) / var(--rows, 4) - 1px); min-width: 3px; background: var(--fetch); cursor: pointer; }
+.bar { left: min(var(--s) / var(--d) * 100%, 100% - 5px); top: calc(3px + (100% - 6px) * var(--row) / var(--rows, 4) + .5px); height: calc((100% - 6px) / var(--rows, 4) - 1px); min-width: 3px; background: var(--fetch); cursor: pointer; }
 .bar::after { content: ""; position: absolute; inset: -1px -2px; }  /* 点击范围比色条大一点 */
 .bar.search { background: var(--search); }
 .bar.tool { background: var(--tool); }

@@ -23,6 +23,17 @@ SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 SAMPLE_DIR = PROJECT_ROOT / "samples"
 IDLE_SECONDS = 20 * 60      # 一轮结束后 SDK 进程再留这么久，方便追问
 STOP_GRACE_SECONDS = 20     # 点了停止之后最多等这么久，还不结束就强制结束
+KILLED = {143, 137, -15, -9}        # agent 进程被外面终止时的退出码，一般是服务被关掉
+NOISE = "unrecognized_model"        # 启动时提示不认识 DeepSeek 的模型名，不影响使用
+
+
+def explain(exc: Exception, stderr_lines: list[str]) -> str:
+    """运行出错时给人看的说明。"""
+    if getattr(exc, "exit_code", None) in KILLED:
+        return "服务被关掉了，这一轮没有跑完。可以接着追问，但没交回报告的研究员要重新查。"
+    reason = (str(exc) or type(exc).__name__).splitlines()[0]
+    tail = " ｜ ".join([line.strip() for line in stderr_lines if line.strip() and NOISE not in line][-3:])
+    return f"运行出错：{reason}" + (f"（{tail}）" if tail else "")
 
 
 class SessionError(Exception):
@@ -151,10 +162,8 @@ class LiveSession:
             if self.normalizer.turn_open:
                 self.write({"kind": "error", "message": "已强制结束这一轮。"})
         except Exception as exc:
-            tail = " ｜ ".join(line.strip() for line in stderr_lines[-3:] if line.strip())
-            message = f"运行出错：{type(exc).__name__}: {exc}" + (f"（{tail}）" if tail else "")
             if self.normalizer.turn_open:
-                self.write({"kind": "error", "message": message})
+                self.write({"kind": "error", "message": explain(exc, stderr_lines)})
         finally:
             self.client = None
             if self._watchdog:
