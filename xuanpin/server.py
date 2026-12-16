@@ -88,6 +88,7 @@ async def meta(request: Request) -> JSONResponse:
         "main_agent": MAIN_AGENT_LABEL,
         "models": {"main": settings.main_model, "sub": settings.sub_model},
         "has_key": bool(settings.deepseek_api_key),
+        "limits": _manager(request).limits(),
         "feishu": settings.feishu_enabled,
         "today": date.today().isoformat(),
         "skills": [{"name": name, **skill_info(name)} for name in SKILLS],
@@ -100,7 +101,7 @@ async def meta(request: Request) -> JSONResponse:
 async def sessions(request: Request) -> JSONResponse:
     manager = _manager(request)
     if request.method == "GET":
-        return JSONResponse({"sessions": manager.list()})
+        return JSONResponse({"sessions": manager.list(), "limits": manager.limits()})
     try:
         sid = manager.create(await _prompt(request))
     except SessionError as exc:

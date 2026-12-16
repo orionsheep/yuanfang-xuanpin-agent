@@ -10,6 +10,7 @@ export const prefs = {
 export const ui = {
   meta: null,             // /api/meta
   sessions: [],           // 会话列表
+  limits: null,           // 今天开始了几轮、每天上限
   turn: null,             // 时间轴上看第几轮
   tab: null,              // 右栏：card / agent / sources
   agent: null,            // 选中的子 agent

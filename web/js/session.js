@@ -45,7 +45,9 @@ export async function api(path, body) {
 
 export async function refreshSessions() {
   try {
-    ui.sessions = (await api('/api/sessions')).sessions;
+    const data = await api('/api/sessions');
+    ui.sessions = data.sessions;
+    ui.limits = data.limits;
     const mine = ui.sessions.find((row) => row.id === cur.id);
     if (mine) cur.summary = mine;
     invalidate();

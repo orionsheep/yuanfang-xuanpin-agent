@@ -17,6 +17,26 @@ load_dotenv(PROJECT_ROOT / ".env")
 DEEPSEEK_ANTHROPIC_BASE_URL = "https://api.deepseek.com/anthropic"
 
 
+# 成本上限的默认值（照 AgentLand 的 AGENT_MAX_STEPS 和模型积分）
+MAX_STEPS = 300       # 一轮最多走多少步：主 agent 和研究员的每次搜索、读网页、派人都算一步。云南蓝莓那轮约 170 步
+MAX_RUNNING = 2       # 同时最多几个调研在跑
+DAILY_RUNS = 0        # 每天最多开始几轮调研（新调研和追问都算），0 = 不限
+
+
+def _int(name: str, default: int, low: int, high: int) -> int:
+    raw = os.getenv(name, "").strip().split("#")[0].strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = low - 1
+    if low <= value <= high:
+        return value
+    print(f"[配置] {name}={raw} 不是 {low}～{high} 之间的整数，按默认值 {default} 处理")
+    return default
+
+
 @dataclass(frozen=True)
 class Settings:
     deepseek_api_key: str
@@ -29,6 +49,10 @@ class Settings:
     feishu_base_token: str
     feishu_table: str
     max_budget_usd: float | None
+    api_base_url: str = DEEPSEEK_ANTHROPIC_BASE_URL
+    max_steps: int = MAX_STEPS
+    max_running: int = MAX_RUNNING
+    daily_runs: int = DAILY_RUNS
 
     @property
     def feishu_enabled(self) -> bool:
@@ -38,7 +62,12 @@ class Settings:
 def load_settings() -> Settings:
     budget = os.getenv("XUANPIN_MAX_BUDGET_USD", "").strip()
     return Settings(
-        deepseek_api_key=os.getenv("DEEPSEEK_API_KEY", "").strip(),
+        # 换别家的 Anthropic 兼容端点（Kimi、智谱、Claude 等）作备用时，填 XUANPIN_BASE_URL 和 XUANPIN_API_KEY
+        deepseek_api_key=(os.getenv("XUANPIN_API_KEY") or os.getenv("DEEPSEEK_API_KEY") or "").strip(),
+        api_base_url=(os.getenv("XUANPIN_BASE_URL") or DEEPSEEK_ANTHROPIC_BASE_URL).strip().rstrip("/"),
+        max_steps=_int("XUANPIN_MAX_STEPS", MAX_STEPS, 20, 5000),
+        max_running=_int("XUANPIN_MAX_RUNNING", MAX_RUNNING, 1, 20),
+        daily_runs=_int("XUANPIN_DAILY_RUNS", DAILY_RUNS, 0, 100000),
         main_model=os.getenv("XUANPIN_MAIN_MODEL", "deepseek-flash[1m]"),
         sub_model=os.getenv("XUANPIN_SUB_MODEL", "deepseek-flash"),
         effort=os.getenv("XUANPIN_EFFORT", "high"),
@@ -55,7 +84,7 @@ def load_settings() -> Settings:
 def agent_env(s: Settings) -> dict[str, str]:
     """传给内置 Claude Code 子进程的环境变量（按 DeepSeek 官方接入文档配置）。"""
     return {
-        "ANTHROPIC_BASE_URL": DEEPSEEK_ANTHROPIC_BASE_URL,
+        "ANTHROPIC_BASE_URL": s.api_base_url,
         "ANTHROPIC_AUTH_TOKEN": s.deepseek_api_key,
         "ANTHROPIC_MODEL": s.main_model,
         "ANTHROPIC_DEFAULT_OPUS_MODEL": s.main_model,

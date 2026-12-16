@@ -52,3 +52,68 @@ def test_errors_are_explained():
     other = ProcessError("Command failed with exit code 1", exit_code=1, stderr="Check stderr output for details")
     assert sessions.explain(other, ['[claude-code:unrecognized_model] {"model":"deepseek"}', "余额不足\n"]) \
         == "运行出错：Command failed with exit code 1 (exit code: 1)（余额不足）"
+
+
+# ----- 成本上限 -----
+
+import asyncio as _asyncio
+from datetime import date as _date
+
+from xuanpin.config import load_settings as _load
+from xuanpin.sessions import SessionError as _SessionError, SessionManager as _Manager, Usage as _Usage
+
+
+def _settings(tmp_path, **over):
+    s = _load()
+    return type(s)(**{**s.__dict__, "output_dir": tmp_path, "deepseek_api_key": "test", **over})
+
+
+def test_usage_counts_per_day(tmp_path):
+    day = [_date(2026, 12, 17)]
+    u = _Usage(tmp_path / "usage.json", today=lambda: day[0])
+    u.add(); u.add()
+    assert u.count() == 2
+    assert _Usage(tmp_path / "usage.json", today=lambda: day[0]).count() == 2    # 重启还在
+    day[0] = _date(2026, 12, 18)
+    assert u.count() == 0
+    u.add()
+    assert u.count() == 1
+
+
+def test_daily_cap(tmp_path):
+    m = _Manager(_settings(tmp_path, daily_runs=1))
+    m._admit()
+    with pytest.raises(_SessionError) as err:
+        m._admit()
+    assert err.value.status == 429 and "XUANPIN_DAILY_RUNS" in err.value.message
+
+
+def test_running_cap(tmp_path):
+    m = _Manager(_settings(tmp_path, max_running=1))
+
+    class Busy:
+        state = "running"
+    m.live["a"] = Busy()
+    with pytest.raises(_SessionError) as err:
+        m._admit()
+    assert err.value.status == 429 and m.usage.count() == 0   # 没开始就不记次数
+
+
+def test_step_cap_stops_the_turn(tmp_path):
+    from xuanpin.sessions import LiveSession
+
+    async def go():
+        m = _Manager(_settings(tmp_path, max_steps=20))
+        live = LiveSession(m, "t1", tmp_path / "t1.jsonl")
+        live.state = "running"
+        live.write({"kind": "prompt", "text": "调研"})
+        for i in range(21):
+            live.write({"kind": "tool_use", "agent": "main", "id": f"c{i}", "name": "WebSearch", "input": {"query": f"q{i}"}})
+        await _asyncio.sleep(0)
+        types = [e["type"] for e in live.events]
+        notice = [e for e in live.events if e["type"] == "notice"]
+        live._fp.close()
+        return types, notice
+
+    types, notice = _asyncio.run(go())
+    assert "stopping" in types and notice and "XUANPIN_MAX_STEPS" in notice[0]["text"]

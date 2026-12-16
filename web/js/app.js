@@ -113,6 +113,14 @@ function drawRail() {
   });
 }
 
+/** 列表底下一行：今天开始了几轮，每天的上限（照 AgentLand 的模型积分）。 */
+function drawUsage() {
+  const l = ui.limits;
+  const text = !l ? '' : [l.today_runs ? `今天开始了 ${l.today_runs} 轮调研` : '今天还没开始调研',
+    l.daily_runs ? `每天上限 ${l.daily_runs} 轮` : ''].filter(Boolean).join(' · ');
+  setText($('rail-foot'), text);
+}
+
 // ---------- 顶栏 ----------
 
 function drawTop() {
@@ -273,6 +281,7 @@ onDraw(() => {
   drawGate();
   drawTop();
   drawRail();
+  drawUsage();
   squad.draw();
   talk.draw();
   drawComposer();
@@ -287,8 +296,8 @@ setInterval(() => { if (!document.hidden && ui.sessions.some((s) => s.status ===
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSessions(); });
 
 guard(async () => {
-  const [meta, { sessions }] = await Promise.all([api('/api/meta'), api('/api/sessions')]);
-  Object.assign(ui, { meta, sessions });
+  const [meta, { sessions, limits }] = await Promise.all([api('/api/meta'), api('/api/sessions')]);
+  Object.assign(ui, { meta, sessions, limits });
   const want = route();
   const first = sessions[0];
   if (want === 'new' || (!want && !first)) go(null);

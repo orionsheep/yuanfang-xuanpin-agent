@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -34,6 +35,32 @@ def explain(exc: Exception, stderr_lines: list[str]) -> str:
     reason = (str(exc) or type(exc).__name__).splitlines()[0]
     tail = " ｜ ".join([line.strip() for line in stderr_lines if line.strip() and NOISE not in line][-3:])
     return f"运行出错：{reason}" + (f"（{tail}）" if tail else "")
+
+
+class Usage:
+    """今天开始了几轮调研，写在 output/usage.json，重启还在。只记次数，不记内容。"""
+
+    def __init__(self, path: Path, today=date.today) -> None:
+        self.path = path
+        self.today = today
+        self.day, self.runs = "", 0
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.day, self.runs = str(saved["date"]), int(saved["runs"])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
+    def count(self) -> int:
+        return self.runs if self.day == self.today().isoformat() else 0
+
+    def add(self) -> None:
+        day = self.today().isoformat()
+        self.runs = (self.runs if self.day == day else 0) + 1
+        self.day = day
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"date": day, "runs": self.runs}), encoding="utf-8")
+        tmp.replace(self.path)
 
 
 class SessionError(Exception):
@@ -74,6 +101,7 @@ class LiveSession:
         self.client: ClaudeSDKClient | None = None
         self.task: asyncio.Task | None = None
         self._watchdog: asyncio.Task | None = None
+        self.steps = 0                # 这一轮走了几步（主 agent 和研究员的工具调用都算）
 
     # ----- 对外 -----
 
@@ -87,10 +115,10 @@ class LiveSession:
         self.state = "running"
         self.inbox.put_nowait(prompt)
 
-    async def stop(self) -> bool:
+    async def stop(self, reason: str = "") -> bool:
         if self.state != "running" or self.normalizer.stopping:
             return False
-        self.write({"kind": "stopped"})
+        self.write({"kind": "stopped", **({"reason": reason} if reason else {})})
         self._watchdog = asyncio.create_task(self._force_stop())
         if self.client:
             try:
@@ -116,6 +144,14 @@ class LiveSession:
         for queue in self.subscribers:
             for event in events:
                 queue.put_nowait(("event", event))
+        if rec.get("kind") == "prompt":
+            self.steps = 0
+        self.steps += sum(1 for e in events if e["type"] in ("tool_call", "agent_spawned"))
+        cap = self.manager.settings.max_steps
+        if self.steps > cap and self.state == "running" and not self.normalizer.stopping:
+            asyncio.get_running_loop().create_task(self.stop(
+                f"这一轮已经走了 {cap} 步（搜索、读网页、派研究员都算一步），先停下来，免得花太多钱。"
+                "要接着查就说「继续」；想放宽上限，改 .env 里的 XUANPIN_MAX_STEPS。"))
 
     def _set_state(self, state: str) -> None:
         self.state = state
@@ -179,6 +215,7 @@ class SessionManager:
         self.trace_dir = settings.output_dir / "traces"
         self.live: dict[str, LiveSession] = {}
         self._cache: dict[str, tuple[tuple[int, int], list[dict[str, Any]]]] = {}
+        self.usage = Usage(settings.output_dir / "usage.json")
 
     # ----- 读 -----
 
@@ -232,8 +269,23 @@ class SessionManager:
 
     # ----- 写 -----
 
+    def limits(self) -> dict[str, int]:
+        return {"today_runs": self.usage.count(), "daily_runs": self.settings.daily_runs,
+                "max_running": self.settings.max_running, "max_steps": self.settings.max_steps}
+
+    def _admit(self) -> None:
+        """开始新的一轮之前：同时在跑的不能太多，今天的次数没用完。照 AgentLand 的模型积分和共用进程上限。"""
+        running = sum(1 for s in self.live.values() if s.state in ("starting", "running"))
+        if running >= self.settings.max_running:
+            raise SessionError(429, f"现在已经有 {running} 个调研在跑（同时最多 {self.settings.max_running} 个），等其中一个结束再开新的。")
+        cap = self.settings.daily_runs
+        if cap and self.usage.count() >= cap:
+            raise SessionError(429, f"今天的 {cap} 次调研已经用完，明天再来；要放宽就改 .env 里的 XUANPIN_DAILY_RUNS。")
+        self.usage.add()
+
     def create(self, prompt: str) -> str:
         self._require_key()
+        self._admit()
         path = new_trace_path(self.settings.output_dir)
         session = LiveSession(self, path.stem, path)
         self.live[session.id] = session
@@ -243,6 +295,9 @@ class SessionManager:
     def follow_up(self, sid: str, prompt: str) -> None:
         live = self.live.get(sid)
         if live:
+            if live.state != "idle":
+                raise SessionError(409, "研究员还在忙，等这一轮结束再追问。")
+            self._admit()
             live.send(prompt)
             return
         found = self._files().get(sid)
@@ -253,6 +308,7 @@ class SessionManager:
         if sample or not sdk_session:
             raise SessionError(409, "这个会话不能继续追问，请新建一个调研。")
         self._require_key()
+        self._admit()
         session = LiveSession(self, sid, path, resume=sdk_session)
         self.live[sid] = session
         session.start(prompt)

@@ -288,6 +288,8 @@ class Normalizer:
         if self.turn_open:
             self.stopping = True
             emit("stopping")
+            if rec.get("reason"):   # 不是用户点的停止，是撞到了步数上限之类
+                emit("notice", level="warn", text=rec["reason"])
 
     def _on_result(self, rec: dict[str, Any], emit: Callable[..., None]) -> None:
         if not self.turn_open:
