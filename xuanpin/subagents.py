@@ -8,6 +8,14 @@ from .tools import TOOL_NAMES
 
 WEB = ["WebSearch", "WebFetch"]
 
+# 每个子 agent 都要遵守的工作要求，接在各自的任务说明后面
+WORK_RULES = (
+    "\n\n工作要求：\n"
+    "- 思考和输出都用中文。\n"
+    "- 互不依赖的检索一次同时发出；总共控制在 20 次以内，够下结论就停，同一件事不要换着词反复搜。\n"
+    "- 报告先写结论，再写依据，控制在 1500 字以内；拿不准的单独列成「待核实」。"
+)
+
 SUBAGENTS: dict[str, AgentDefinition] = {
     "origin-researcher": AgentDefinition(
         description="产区地标调研员：查某个品种的核心产区、地理标志认证、种植历史和文化故事。",
@@ -16,7 +24,7 @@ SUBAGENTS: dict[str, AgentDefinition] = {
             "要查清楚：1) 核心产区，具体到县或镇；2) 是否有地理标志认证（国家知识产权局的地理标志产品，"
             "或农业农村部的农产品地理标志），写明认证名称；3) 当地种植规模和农户基础；4) 历史和文化故事。\n"
             "地标认证只认官方来源（cnipa.gov.cn、moa.gov.cn、地方政府网站）。每条结论附来源 URL，查不到就写「未查到」。"
-        ),
+        ) + WORK_RULES,
         tools=WEB,
     ),
     "sentiment-analyst": AgentDefinition(
@@ -28,7 +36,7 @@ SUBAGENTS: dict[str, AgentDefinition] = {
             "能看到 IP 属地或地区信息时，单独总结江浙沪用户的反馈。\n"
             "输出：口味关键词（甜、酸、脆、软等）、高频好评点、高频差评点（坏果、个头、物流等）、"
             "整体口碑判断（好、中、差）和置信度，并附来源 URL。"
-        ),
+        ) + WORK_RULES,
         tools=WEB,
     ),
     "market-watcher": AgentDefinition(
@@ -39,7 +47,7 @@ SUBAGENTS: dict[str, AgentDefinition] = {
             "再看新闻里的价格报道。\n"
             "输出：近期批发价区间（写明日期、市场和单位）、走势、价格异动及原因（天气、产量、节日）。"
             "价格必须写明日期和来源，查不到就写「未查到」，不要估算。"
-        ),
+        ) + WORK_RULES,
         tools=WEB,
     ),
     "window-scout": AgentDefinition(
@@ -51,7 +59,7 @@ SUBAGENTS: dict[str, AgentDefinition] = {
             "4) 用 get_weather_outlook 工具查产区未来天气：place_pinyin 写产区拼音（如 Dandong）、province 写省份，"
             "县级查不到就改用所属地级市，或者直接给经纬度；据此判断窗口会提前、推迟还是缩短。\n"
             "输出窗口判断，每条附来源 URL 和日期。"
-        ),
+        ) + WORK_RULES,
         tools=WEB + [TOOL_NAMES["weather"]],
     ),
 }

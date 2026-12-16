@@ -32,7 +32,7 @@ AGENT_INFO: dict[str, dict[str, str]] = {
     "window-scout": {"label": "上新与窗口巡检员", "short": "上市窗口"},
 }
 
-MAIN_AGENT_LABEL = "选品研究员"
+MAIN_AGENT_LABEL = "主研究员"
 
 
 def skill_info(name: str | None) -> dict[str, str]:
