@@ -9,7 +9,7 @@ export function createState() {
     turns: [],            // 每一轮：{n, prompt, ts, endTs, status, items, agentIds, marks, main, ...}
     agents: new Map(),    // 子 agent：id → {label, status, steps, rows, ...}
     steps: new Map(),     // 工具调用：id → step
-    titles: new Map(),    // 搜索结果里见过的网页标题：urlKey → 标题
+    titles: new Map(),    // 搜索结果里见过、或者读网页读到的标题：urlKey → 标题
     cards: [],            // 已保存的品类卡：{card, paths, ts, turn, id}
     feishu: null,
     draft: emptyDraft(),  // 主 agent 正在写、还没写完的内容
@@ -152,6 +152,7 @@ export function apply(state, ev) {
       Object.assign(step, { endTs: ev.ts, ok: ev.ok, text: ev.text || '', links: ev.links || null, data: ev.data || null });
       step.v += 1;
       for (const link of step.links || []) state.titles.set(urlKey(link.url), link.title);
+      if (ev.title && !state.titles.get(urlKey(step.label))) state.titles.set(urlKey(step.label), ev.title);
       owner.rows[step.row] = null;
       if (!ev.ok) owner.counts.failed += 1;
       owner.v += 1;

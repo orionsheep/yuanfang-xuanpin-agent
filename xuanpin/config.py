@@ -67,6 +67,8 @@ def agent_env(s: Settings) -> dict[str, str]:
         "CLAUDE_CONFIG_DIR": str(s.agent_home),
         # 子 agent 一律在前台跑：放到后台的话，主 agent 不等报告就结束这一轮，调研结果会丢
         "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+        # 去掉内置的 general-purpose、Explore 等角色，只留 subagents.py 里的四位研究员
+        "CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": "1",
         # 不向 Anthropic 发送遥测等非必要请求
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "DISABLE_TELEMETRY": "1",

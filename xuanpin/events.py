@@ -12,7 +12,7 @@
     thinking, text  {agent, text}                       agent 为 "main" 或子 agent 的 id
     delta           {agent, block, text, id?, tool?}    主 agent 正在生成的增量
     tool_call       {agent, id, tool, name, label, detail?}
-    tool_result     {agent, id, ok, text, links?, data?}
+    tool_result     {agent, id, ok, text, title?, links?, data?}   title 是读到的网页标题
     card_saved      {card, paths}
     feishu          {status, text}                      pushed / skipped / failed
     notice          {level, text}
@@ -39,6 +39,7 @@ _HANDBACK = re.compile(r"The report follows:\s*")
 _LINK = re.compile(r'\{"title":"((?:[^"\\]|\\.)*)","url":"((?:[^"\\]|\\.)*)"\}')
 _REMINDER = re.compile(r"\s*REMINDER: You MUST include the sources above.*$", re.S)
 _CITE_SUFFIX = re.compile(r"#\d+$")
+_PAGE_HEAD = re.compile(r"标题：(.*)\n网址：.*\n")
 _QUERY_HEAD = re.compile(r'^\s*Web search results for query: "[^"\n]*"\s*')
 
 
@@ -65,7 +66,7 @@ def tool_kind(name: str | None) -> str:
         return "agent"
     if name == "WebSearch":
         return "search"
-    if name == "WebFetch":
+    if name == "WebFetch" or name.endswith("read_page"):   # WebFetch 只在旧轨迹里有
         return "fetch"
     if name.endswith("get_weather_outlook"):
         return "weather"
@@ -82,7 +83,9 @@ def describe_tool(name: str, args: dict[str, Any]) -> tuple[str, str, str | None
     if kind == "search":
         return kind, str(args.get("query") or ""), None
     if kind == "fetch":
-        return kind, str(args.get("url") or ""), args.get("prompt") or None
+        part = args.get("part") or 1
+        detail = f"要找的内容：{args['prompt']}" if args.get("prompt") else f"第 {part} 段" if part != 1 else None
+        return kind, str(args.get("url") or ""), detail
     if kind == "weather":
         if args.get("place") or args.get("place_pinyin"):
             place = str(args.get("place") or args.get("place_pinyin"))
@@ -139,26 +142,6 @@ def clean_handback(text: str) -> str:
     return "\n".join(line[1:] if line.startswith(" ") else line for line in body.splitlines()).strip()
 
 
-def _usage(rec: dict[str, Any]) -> dict[str, int] | None:
-    models = rec.get("model_usage")
-    if isinstance(models, dict) and models:
-        rows = [m for m in models.values() if isinstance(m, dict)]
-        return {
-            "input": sum(int(m.get("inputTokens") or 0) + int(m.get("cacheReadInputTokens") or 0)
-                         + int(m.get("cacheCreationInputTokens") or 0) for m in rows),
-            "output": sum(int(m.get("outputTokens") or 0) for m in rows),
-        }
-    usage = rec.get("usage")
-    if isinstance(usage, dict):
-        return {
-            "input": int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
-                     + int(usage.get("cache_creation_input_tokens") or 0),
-            "output": int(usage.get("output_tokens") or 0),
-            "main_only": True,
-        }
-    return None
-
-
 class Normalizer:
     def __init__(self, project_root: str = "") -> None:
         self.project_root = project_root.rstrip("/")
@@ -172,6 +155,7 @@ class Normalizer:
         self._task_agent: dict[str, str] = {}          # task_id → Agent 工具调用 id
         self._calls: dict[str, dict[str, Any]] = {}    # 其他工具调用 id → {agent, tool, input}
         self._skill_calls: set[str] = set()
+        self._spent = {"input": 0, "output": 0}        # 到上一轮为止的累计用量
 
     def feed(self, rec: dict[str, Any]) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
@@ -276,6 +260,12 @@ class Normalizer:
             if call["tool"] == "search" and not failed:
                 links, text = parse_search(text)
                 extra["links"] = links[:12]
+            elif call["tool"] == "fetch" and not failed:
+                head = _PAGE_HEAD.match(text)
+                if head:
+                    text = text[head.end():]
+                    if head[1] != "（无）":
+                        extra["title"] = head[1]
             elif call["tool"] == "weather" and not failed:
                 try:
                     extra["data"] = json.loads(text)
@@ -304,7 +294,7 @@ class Normalizer:
             extra["error"] = ("；".join(map(str, errors)) if isinstance(errors, list) else str(errors or "")) \
                 or rec.get("result") or rec.get("subtype") or "运行出错"
         self._close_turn(emit, status, turns=rec.get("turns"), duration_ms=rec.get("duration_ms"),
-                         usage=_usage(rec), **extra)
+                         usage=self._usage(rec), **extra)
 
     def _on_error(self, rec: dict[str, Any], emit: Callable[..., None]) -> None:
         if self.turn_open:
@@ -348,6 +338,30 @@ class Normalizer:
         emit("turn_finished", turn=self.turn, status=status, **{k: v for k, v in data.items() if v is not None})
         self.turn_open = False
         self.stopping = False
+
+    def _usage(self, rec: dict[str, Any]) -> dict[str, int] | None:
+        """这一轮用了多少 token。model_usage 是 SDK 进程启动以来的累计，要减掉前面几轮的。"""
+        models = rec.get("model_usage")
+        if isinstance(models, dict) and models:
+            rows = [m for m in models.values() if isinstance(m, dict)]
+            total = {
+                "input": sum(int(m.get("inputTokens") or 0) + int(m.get("cacheReadInputTokens") or 0)
+                             + int(m.get("cacheCreationInputTokens") or 0) for m in rows),
+                "output": sum(int(m.get("outputTokens") or 0) for m in rows),
+            }
+            before, self._spent = self._spent, total
+            if any(total[k] < before[k] for k in total):   # 累计变少了，说明换过进程、从头算起
+                return total
+            return {k: total[k] - before[k] for k in total}
+        usage = rec.get("usage")
+        if isinstance(usage, dict):
+            return {
+                "input": int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
+                         + int(usage.get("cache_creation_input_tokens") or 0),
+                "output": int(usage.get("output_tokens") or 0),
+                "main_only": True,
+            }
+        return None
 
     def _paths(self, text: str) -> dict[str, str]:
         try:

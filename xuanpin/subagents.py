@@ -6,7 +6,7 @@ from claude_agent_sdk import AgentDefinition
 
 from .tools import TOOL_NAMES
 
-WEB = ["WebSearch", "WebFetch"]
+WEB = ["WebSearch", TOOL_NAMES["read_page"]]
 
 # 每个子 agent 都一样的两段：语言要求放在最前面，工作要求接在各自的任务说明后面
 LANGUAGE = (

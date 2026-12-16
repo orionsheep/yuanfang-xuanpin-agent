@@ -87,7 +87,7 @@ function stepBody(step) {
   if (!isTool(step)) return step.kind === 'text' ? markdown(step.text) : h('div', { class: 'plain' }, step.text);
   if (step.endTs === null) return h('p', null, '还没返回');
   const out = [];
-  if (step.detail) out.push(h('p', { class: 'ask' }, step.kind === 'fetch' ? `要找的内容：${step.detail}` : step.detail));
+  if (step.detail) out.push(h('p', { class: 'ask' }, step.detail));
   if (step.kind === 'fetch') out.push(h('p', null, link(step.label)));
   if (step.links) {
     out.push(step.links.length

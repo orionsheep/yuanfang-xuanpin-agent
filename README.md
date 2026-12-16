@@ -40,7 +40,8 @@ xuanpin/
 
 - `CLAUDE_CONFIG_DIR` 指向项目内的 `.agent-home/`，不读取开发者本机的 `~/.claude`（设置、登录态、全局记忆）。
 - `setting_sources=["project"]`，只加载本项目的剧本。
-- `permission_mode="dontAsk"`，只放行 WebSearch、WebFetch、子 agent 和本项目的 3 个 MCP 工具，没有 Bash 和写文件权限。
+- `permission_mode="dontAsk"`，只放行 WebSearch、子 agent 和本项目的 4 个 MCP 工具，没有 Bash 和写文件权限。
+- 读网页用自己的 `read_page`（`xuanpin/tools/pages.py`），不用内置的 WebFetch：后者强制 https、只认 UTF-8、连不上要等 30 秒，很多地方政府和批发市场的网站读不了。
 - API Key 无效时 6 秒内退出，不会等 CLI 重试十次。
 
 ## 飞书多维表格（可选）

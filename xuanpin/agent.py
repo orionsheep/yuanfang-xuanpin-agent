@@ -13,7 +13,7 @@ from .subagents import SUBAGENTS
 from .tools import TOOL_NAMES, build_tool_server
 
 SKILLS = ["new-product-research", "season-window-patrol", "sentiment-analysis", "market-watch"]
-BUILTIN_TOOLS = ["WebSearch", "WebFetch", "Agent"]
+BUILTIN_TOOLS = ["WebSearch", "Agent"]   # 读网页用自己的 read_page，不用内置的 WebFetch（原因见 tools/pages.py）
 # 可用的内置工具全集。Skill 必须在这里，否则模型只能看到剧本名字、读不到剧本内容；
 # 哪些剧本能加载由 skills=SKILLS 控制（SDK 会自动放行 Skill(剧本名)）。
 AVAILABLE_TOOLS = BUILTIN_TOOLS + ["Skill"]
