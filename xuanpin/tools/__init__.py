@@ -111,7 +111,7 @@ async def save_category_card(args: dict[str, Any]) -> dict[str, Any]:
 async def push_card_to_feishu(args: dict[str, Any]) -> dict[str, Any]:
     settings = load_settings()
     if not settings.feishu_enabled:
-        return _text("飞书多维表格未配置（.env 里的 FEISHU_BASE_TOKEN 和 FEISHU_TABLE），已跳过推送，品类卡已保存在本地。")
+        return _text("飞书表格还没配置，已跳过推送，品类卡保存在本地。（要启用就在 .env 里填 FEISHU_BASE_TOKEN 和 FEISHU_TABLE）")
 
     from pathlib import Path
 
