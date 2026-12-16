@@ -8,7 +8,9 @@
 from __future__ import annotations
 
 import asyncio
+import html as html_lib
 import ipaddress
+import json
 import re
 import time
 import warnings
@@ -34,6 +36,9 @@ HEADERS = {
 }
 _CHARSET = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)""", re.I)
 _WALL = re.compile(r"环境异常|完成验证后|安全验证|滑动验证|访问过于频繁|请先登录|登录后查看|enable javascript", re.I)
+_TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
+_SCRIPT = re.compile(r"<script[^>]*>(.*?)</script>", re.I | re.S)
+_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _failures: dict[str, tuple[int, float]] = {}   # 网站 → (连续失败次数, 最后一次的时间)
 
 
@@ -108,6 +113,19 @@ def decode(body: bytes, content_type: str = "") -> str:
     return body.decode("gb18030" if meta and meta[1].lower().startswith(b"gb") else "utf-8", "replace")
 
 
+def _embedded(html: str) -> str:
+    """正文存在脚本数据里、由脚本画出来的网页（如腾讯新闻手机版）：取其中最长的一段 HTML。"""
+    strings = [s for script in _SCRIPT.findall(html) for s in _STRING.findall(script) if len(s) > 300]
+    for raw in sorted(strings, key=len, reverse=True)[:3]:
+        try:
+            body = json.loads(f'"{raw}"', strict=False)
+        except ValueError:
+            continue
+        if "<p" in body:
+            return trafilatura.html2txt(f"<html><body>{body}</body></html>")
+    return ""
+
+
 def extract(html: str, url: str = "") -> dict[str, str]:
     """提取标题、日期和正文。正文保留表格；提取得太少时退回整页文字。"""
     doc = trafilatura.bare_extraction(html, url=url or None, with_metadata=True, include_comments=True, include_tables=True)
@@ -117,9 +135,14 @@ def extract(html: str, url: str = "") -> dict[str, str]:
     if len(text) < 300:
         whole = trafilatura.html2txt(html)
         text = whole if len(whole) > len(text) * 2 else text
+    if len(text) < MIN_CHARS:
+        text = _embedded(html) or text
     text = re.sub(r"[ \t　]+", " ", text)
     text = re.sub(r"\s*\n\s*", "\n", text).strip()
-    return {"title": (doc.title or "").strip() if doc else "", "date": (doc.date or "") if doc else "", "text": text}
+    title = (doc.title or "") if doc else ""
+    if not title and (found := _TITLE.search(html)):
+        title = html_lib.unescape(found[1])
+    return {"title": " ".join(title.split()), "date": (doc.date or "") if doc else "", "text": text}
 
 
 async def read_page(url: str, part: int = 1) -> str:
