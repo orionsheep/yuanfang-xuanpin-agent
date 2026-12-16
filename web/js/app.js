@@ -1,0 +1,267 @@
+// 入口：启动、路由（#会话id / #new）、会话列表、顶栏、输入框，把各个视图接起来。
+
+import { h, icon, reconcile, setText } from './dom.js';
+import { dateLabel, duration } from './format.js';
+import { createInspector, currentAgent } from './inspector.js';
+import { pill, statusIcon, turnLabel } from './labels.js';
+import { api, ask, closeSession, cur, exitReplay, focusTurn, isRunning, openSession, pause, play, refreshSessions, stopTurn } from './session.js';
+import { createSquad } from './squad.js';
+import { createTalk } from './talk.js';
+import { actions, invalidate, onDraw, ui } from './ui.js';
+
+const $ = (id) => document.getElementById(id);
+const app = $('app');
+const narrow = window.matchMedia('(max-width: 859px)');
+
+const squad = createSquad($('squad'));
+const talk = createTalk($('talk-scroll'), $('talk-list'), $('to-latest'));
+const inspector = createInspector($('inspector'));
+
+// ---------- 动作 ----------
+
+/** 窄屏上点了某位研究员或品类卡，要切到右栏那一屏才看得见。 */
+const reveal = () => { if (narrow.matches) ui.pane = 'inspector'; };
+
+Object.assign(actions, {
+  currentAgent,
+  selectAgent(id, tab = null) {
+    Object.assign(ui, { tab: 'agent', agent: id, agentTab: tab, step: null });
+    reveal();
+    invalidate();
+  },
+  selectStep(id) {
+    const step = cur.state.steps.get(id);
+    if (!step || step.agent === 'main') return;
+    ui.open.add(id);
+    Object.assign(ui, { tab: 'agent', agent: step.agent, agentTab: 'steps', step: id, scrollTo: id });
+    reveal();
+    invalidate();
+  },
+  showCard(index) { Object.assign(ui, { tab: 'card', card: index }); reveal(); invalidate(); },
+  setTab(tab) { ui.tab = tab; invalidate(); },
+  setAgentTab(tab) { Object.assign(ui, { agentTab: tab, tab: 'agent', agent: currentAgent() }); invalidate(); },
+  showTurn(n) { Object.assign(ui, { turn: n, agent: null, step: null }); invalidate(); },
+  togglePlay() {
+    if (cur.replay && cur.replay.playing) pause();
+    else { play(); talk.pin(); }
+  },
+  setSpeed(n) { cur.speed = n; invalidate(); },
+  fillPrompt(text) { input.value = text; grow(); input.focus(); invalidate(); },
+});
+
+async function guard(work) {
+  try {
+    await work();
+    ui.error = '';
+  } catch (err) {
+    ui.error = err.message;
+  }
+  invalidate();
+}
+
+// ---------- 路由 ----------
+
+const route = () => decodeURIComponent(location.hash.slice(1));
+
+function go(id, pending = '') {
+  const hash = `#${id || 'new'}`;
+  if (location.hash !== hash) history.pushState(null, '', hash);
+  ui.rail = false;
+  ui.pane = 'stage';
+  if (!id) {
+    closeSession();
+    input.focus();
+    return undefined;
+  }
+  return guard(() => openSession(id, pending));
+}
+
+window.addEventListener('popstate', () => {
+  const id = route();
+  if (id === 'new' || !id) closeSession();
+  else if (id !== cur.id) guard(() => openSession(id));
+});
+
+// ---------- 会话列表 ----------
+
+function drawRail() {
+  const rows = [];
+  const samples = ui.sessions.filter((s) => s.sample);
+  rows.push(...ui.sessions.filter((s) => !s.sample));
+  if (samples.length) rows.push({ id: 'samples', group: '示例' }, ...samples);
+  reconcile($('rail-list'), rows, {
+    key: (s) => s.id,
+    version: (s) => (s.group ? s.group : [s.title, s.status, s.duration_ms, s.cards.length, s.id === cur.id].join('|')),
+    render: (s) => {
+      if (s.group) return h('p', { class: 'rail-group' }, s.group);
+      const score = s.cards.length ? s.cards[s.cards.length - 1].score : null;
+      const bad = ['error', 'failed', 'interrupted'].includes(s.status);
+      const meta = [
+        h('span', null, dateLabel(s.started)),
+        s.status === 'success' ? h('span', null, duration(s.duration_ms)) : h('span', { class: bad ? 'bad' : '' }, turnLabel(s.status)),
+        score && h('span', null, `推荐 ${score}/5`),
+      ];
+      return h('button', { class: 'session', type: 'button', 'aria-current': String(s.id === cur.id), onclick: () => go(s.id) },
+        h('span', { class: 'session-title' }, s.title || '未命名'),
+        h('span', { class: 'session-meta' }, s.status === 'running' && statusIcon('running'), meta));
+    },
+  });
+}
+
+// ---------- 顶栏 ----------
+
+function drawTop() {
+  const first = cur.full.turns[0];
+  const title = first ? first.prompt : cur.pending || (cur.id === null ? '新调研' : '');
+  setText($('top-title'), title);
+  document.title = title && cur.id ? `${title}｜选品研究台` : '选品研究台';
+  let status = null;
+  if (cur.offline) status = pill('interrupted', '连接断开，正在重连');
+  else if (cur.replay) status = h('span', { class: 'pill' }, icon('replay', 13), '回放中');
+  else if (cur.id !== null) {
+    const last = cur.full.turns[cur.full.turns.length - 1];
+    const known = isRunning() ? 'running' : last && (last.status === 'running' ? 'interrupted' : last.status);
+    if (known) status = pill(known);
+  }
+  const key = status ? status.textContent : '';
+  const box = $('top-status');
+  if (box._key !== key) {
+    box._key = key;
+    box.replaceChildren(...(status ? [status] : []));
+  }
+  app.classList.toggle('rail-open', ui.rail);
+  $('rail-toggle').setAttribute('aria-expanded', String(ui.rail));
+  app.dataset.pane = ui.pane;
+  for (const b of $('pane-switch').children) b.setAttribute('aria-selected', String(b.dataset.pane === ui.pane));
+  const alert = $('alert');
+  alert.hidden = !ui.error;
+  if (ui.error && alert._text !== ui.error) {
+    alert._text = ui.error;
+    alert.replaceChildren(icon('warn'), ui.error, h('button', { type: 'button', onclick: () => { ui.error = ''; alert._text = ''; invalidate(); } }, '知道了'));
+  }
+}
+
+// ---------- 输入框 ----------
+
+const input = $('prompt');
+const send = $('send');
+let sending = false;
+
+function grow() {
+  input.style.height = 'auto';
+  input.style.height = `${input.scrollHeight}px`;
+}
+
+/** 输入框现在能做什么。 */
+function mode() {
+  if (!ui.meta) return { button: '发送', icon: 'send', off: true, locked: true, hint: '' };
+  if (isRunning()) {
+    const turn = cur.full.turns[cur.full.turns.length - 1];
+    const stopping = Boolean(turn && turn.stopping);
+    return { button: stopping ? '正在停止' : '停止', icon: 'stopped', halt: true, off: stopping || Boolean(cur.pending), hint: '研究进行中，结束后可以接着追问' };
+  }
+  if (cur.id !== null && cur.summary && !cur.summary.can_continue) return { button: '新调研', icon: 'plus', locked: true, fresh: true, hint: cur.summary.sample ? '示例会话只能回放，点「新调研」提自己的问题' : '这个会话不能接着问，请新建一个调研' };
+  if (!ui.meta.has_key) return { button: '发送', icon: 'send', off: true, locked: true, hint: '还没配置 DEEPSEEK_API_KEY，目前只能看已有的会话' };
+  return { button: '发送', icon: 'send', off: sending || !input.value.trim(), hint: cur.id === null ? '想调研哪个品类、哪段时间？例如：调研一下丹东 99 草莓' : '接着追问，或者让它换个角度再查' };
+}
+
+function drawComposer() {
+  const m = mode();
+  input.disabled = Boolean(m.locked);
+  input.placeholder = m.hint;
+  send.disabled = Boolean(m.off);
+  send.classList.toggle('halt', Boolean(m.halt));
+  if (send.dataset.text !== m.button) {
+    send.dataset.text = m.button;
+    send.replaceChildren(icon(m.icon, 15), m.button);
+  }
+}
+
+async function submit() {
+  const text = input.value.trim();
+  if (!text || sending || mode().off || mode().halt) return;
+  sending = true;
+  invalidate();
+  await guard(async () => {
+    const fresh = cur.id === null;
+    const id = await ask(text);
+    input.value = '';
+    grow();
+    talk.pin();
+    if (fresh) await go(id, text);
+    refreshSessions();
+  });
+  sending = false;
+  invalidate();
+}
+
+$('composer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const m = mode();
+  if (m.halt) guard(stopTurn);
+  else if (m.fresh) go(null);
+  else submit();
+});
+input.addEventListener('input', () => { grow(); invalidate(); });
+input.addEventListener('keydown', (e) => {
+  // 中文输入法选词时的回车不能当成发送
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  submit();
+});
+
+// ---------- 其他按钮和快捷键 ----------
+
+$('new-session').prepend(icon('plus'));
+$('new-session').addEventListener('click', () => go(null));
+$('rail-toggle').append(icon('menu', 18));
+$('rail-toggle').addEventListener('click', () => { ui.rail = !ui.rail; invalidate(); });
+$('scrim').addEventListener('click', () => { ui.rail = false; invalidate(); });
+for (const b of $('pane-switch').children) b.addEventListener('click', () => { ui.pane = b.dataset.pane; invalidate(); });
+
+$('theme').append(icon('theme', 18));
+$('theme').addEventListener('click', () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('xuanpin-theme', root.dataset.theme); } catch { /* 隐私模式下不记 */ }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (ui.rail) { ui.rail = false; invalidate(); } else if (cur.replay) exitReplay();
+    return;
+  }
+  if (e.key !== ' ' || e.target.closest('button, a, input, textarea, [role="slider"]')) return;
+  const turn = focusTurn(cur.full);
+  if (!turn || !turn.agentIds.length || isRunning()) return;
+  e.preventDefault();
+  actions.togglePlay();
+});
+
+// ---------- 启动 ----------
+
+onDraw(() => {
+  drawTop();
+  drawRail();
+  squad.draw();
+  talk.draw();
+  drawComposer();
+  inspector.draw();
+});
+
+// 运行中或回放时，时钟在走但不一定有新事件：只更新播放头和计时
+setInterval(() => { if (isRunning()) squad.tick(); }, 250);
+
+guard(async () => {
+  const [meta, { sessions }] = await Promise.all([api('/api/meta'), api('/api/sessions')]);
+  Object.assign(ui, { meta, sessions });
+  const want = route();
+  const first = sessions[0];
+  if (want === 'new' || (!want && !first)) go(null);
+  else if (sessions.some((s) => s.id === want)) await go(want);
+  else if (first) {
+    history.replaceState(null, '', `#${first.id}`);
+    await go(first.id);
+  } else go(null);
+});

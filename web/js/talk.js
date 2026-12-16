@@ -1,0 +1,177 @@
+// 和主 agent 的对话：提问、思考、派发、交回报告、存卡、最终回答，以及正在生成的草稿。
+
+import { h, icon, reconcile } from './dom.js';
+import { compact, duration, splitVariety } from './format.js';
+import { TOOL_VERB, agentLabel, statusText, stepTitle, turnLabel } from './labels.js';
+import { markdown } from './markdown.js';
+import { agentStatus, cur, isRunning, turnStatus } from './session.js';
+import { mainActivity } from './store.js';
+import { actions, toggleOpen, ui } from './ui.js';
+
+const busyDots = () => h('span', { class: 'busy', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+
+function fold(id, title, body) {
+  const open = ui.open.has(id);
+  return h('div', { class: `fold${open ? ' open' : ''}` },
+    h('button', { type: 'button', 'aria-expanded': String(open), onclick: () => toggleOpen(id) }, icon('chevron', 13), title),
+    open && h('div', { class: 'fold-body' }, body));
+}
+
+const agentTime = (a) => (a.endTs === null ? '' : `，用时 ${duration(a.endTs - a.ts)}`);
+
+const RENDER = {
+  user: (item) => h('div', { class: 'you' }, item.text),
+  thinking: (item) => fold(item.id, `思考过程，${compact(item.text.length)} 字`, item.text),
+  text: (item) => h('div', { class: 'say' }, markdown(item.text)),
+  skill: (item) => h('div', { class: 'act' }, icon('skill'), h('span', null, '按剧本 ', h('b', null, item.label), ' 开展工作')),
+
+  dispatch: (item) => h('div', { class: 'crew' },
+    h('div', { class: 'crew-head' }, icon('team'), `派出 ${item.agents.length} 位研究员`),
+    item.agents.map((id) => {
+      const a = cur.state.agents.get(id);
+      return h('button', { class: 'crew-row', type: 'button', onclick: () => actions.selectAgent(id) },
+        h('span', null, a.label), h('span', { class: 'grow' }, a.title), statusText(agentStatus(a)));
+    })),
+
+  report: (item) => {
+    const a = cur.state.agents.get(item.agent);
+    const status = agentStatus(a);
+    const ok = status === 'completed';
+    return h('button', { class: `act${status === 'failed' ? ' bad' : ''}`, type: 'button', onclick: () => actions.selectAgent(item.agent, 'report') },
+      icon(ok ? 'check' : status === 'stopped' ? 'stopped' : 'warn'),
+      h('span', { class: 'grow' }, h('b', null, a.short), ok ? ` 交回报告${agentTime(a)}` : ` ${agentLabel(status)}${agentTime(a)}`),
+      ok && h('span', { class: 'link-ish' }, '看报告'));
+  },
+
+  tool: (item) => {
+    const s = item.step;
+    const id = `tool-${s.id}`;
+    const open = ui.open.has(id);
+    const note = s.kind === 'feishu' && s.text ? s.text : stepTitle(cur.state, s);
+    return h('div', null,
+      h('button', { class: `act${s.ok === false ? ' bad' : ''}`, type: 'button', 'aria-expanded': String(open), onclick: () => toggleOpen(id) },
+        icon(s.ok === false ? 'warn' : s.kind), h('b', null, TOOL_VERB[s.kind] || s.name),
+        h('span', { class: 'grow' }, note), s.endTs === null ? busyDots() : s.ok === false && '失败'),
+      open && h('div', { class: 'fold-body' }, s.links && s.links.length
+        ? h('ul', { class: 'hits' }, s.links.map((l) => h('li', null, h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.title || l.url))))
+        : s.text || (s.data ? JSON.stringify(s.data.summary || s.data) : '没有返回内容')));
+  },
+
+  card: (item) => {
+    const { card } = cur.state.cards[item.index];
+    const [name, alias] = splitVariety(card.variety || card.category);
+    const score = card.recommendation && card.recommendation.score;
+    return h('button', { class: 'cardlet', type: 'button', onclick: () => actions.showCard(item.index) },
+      h('span', null, h('strong', null, name), h('small', null, [card.category, alias, score && `推荐 ${score}/5`].filter(Boolean).join('　'))),
+      h('span', { class: 'link-ish' }, '看品类卡'));
+  },
+
+  notice: (item) => h('div', { class: `act${item.level === 'error' ? ' bad' : ''}` }, icon('warn'), h('span', null, item.text)),
+
+  end: (item, turn) => {
+    const { status } = item;
+    const took = turn.endTs - turn.ts;
+    const facts = [status === 'success' ? `用时 ${duration(took)}` : `${turnLabel(status)}，用时 ${duration(took)}`];
+    if (turn.usage) facts.push(`${turn.usage.main_only ? '主研究员' : '全部'}用量 ${compact(turn.usage.input + turn.usage.output)} token`);
+    return h('div', null,
+      item.error && h('div', { class: 'act bad' }, icon('warn'), h('span', null, item.error)),
+      h('div', { class: 'turn-end' }, facts.join('，')));
+  },
+};
+
+function versionOf(item) {
+  const open = ui.open.has(item.id) || (item.step && ui.open.has(`tool-${item.step.id}`));
+  const agents = (item.agents || (item.agent ? [item.agent] : [])).map((id) => agentStatus(cur.state.agents.get(id)));
+  return [item.v, open, agents.join(), item.step ? item.step.v : ''].join('|');
+}
+
+/** 正在生成、还没成为正式条目的内容。 */
+function draftRows() {
+  const { state } = cur;
+  const turn = state.turns[state.turns.length - 1];
+  const rows = [];
+  if (cur.pending) {
+    rows.push({ id: 'pending', v: cur.pending, render: () => h('div', { class: 'you' }, cur.pending) });
+    rows.push({ id: 'wait', v: 'boot', render: () => h('div', { class: 'act' }, busyDots(), '正在启动') });
+    return rows;
+  }
+  if (!turn || turnStatus(turn) !== 'running') return rows;
+  const { draft } = state;
+  if (draft.text) {
+    rows.push({
+      id: 'draft-text', v: draft.text.length,
+      render: (prev) => {
+        const body = markdown(draft.text);
+        (body.lastElementChild || body).classList.add('caret');
+        if (!prev) return h('div', { class: 'say' }, body);
+        prev.replaceChildren(body);
+        return prev;
+      },
+    });
+    return rows;
+  }
+  const text = mainActivity(state, turn);
+  const tail = draft.tool || turn.stopping ? '' : draft.thinking.slice(-220);
+  rows.push({
+    id: 'wait', v: `${text}|${tail}`,
+    render: () => h('div', null, h('div', { class: 'act', role: 'status' }, busyDots(), text), tail && h('div', { class: 'fold-body tail' }, tail)),
+  });
+  return rows;
+}
+
+function hello() {
+  const skills = ui.meta ? ui.meta.skills : [];
+  return h('div', { class: 'hello' },
+    h('h2', null, '今天想研究哪个品类？'),
+    h('p', null, '直接提问就行。主研究员会选一套剧本，把任务拆给几位研究员并行去查，最后汇总成结论或品类卡。'),
+    h('div', { class: 'plays' }, skills.map((s) => h('button', { class: 'playbook', type: 'button', onclick: () => actions.fillPrompt(s.example) },
+      h('b', null, s.label), h('span', null, s.blurb), h('em', null, `试试：${s.example}`)))));
+}
+
+export function createTalk(scroller, list, latestBtn) {
+  let pinned = true;
+  let opened = null;        // 已经定位到回答开头的会话
+  latestBtn.prepend(icon('down', 13));
+
+  const toBottom = () => { scroller.scrollTop = scroller.scrollHeight; };
+  const track = () => {
+    pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+    latestBtn.hidden = pinned;
+  };
+  scroller.addEventListener('scroll', track, { passive: true });
+  latestBtn.addEventListener('click', () => { pinned = true; toBottom(); });
+  // 内容变高（图片、字体、展开）时如果本来就贴着底部，继续贴着
+  new ResizeObserver(() => { if (pinned) toBottom(); }).observe(scroller);
+
+  function draw() {
+    const { state } = cur;
+    const rows = [];
+    if (cur.id === null && !cur.pending) rows.push({ id: `hello-${ui.meta ? 1 : 0}`, v: 0, render: hello });
+    for (const turn of state.turns) {
+      for (const item of turn.items) {
+        if (item.type === 'tool' && item.step.kind === 'save_card' && item.step.ok) continue;  // 后面紧跟着品类卡那一行
+        rows.push({ id: item.id, v: versionOf(item), render: () => RENDER[item.type](item, turn) });
+      }
+    }
+    rows.push(...draftRows());
+    const keep = pinned;
+    reconcile(list, rows, { key: (r) => `${cur.id}/${r.id}`, version: (r) => r.v, render: (r, prev) => r.render(prev) });
+
+    if (cur.replay) opened = null;
+    else if (cur.id !== null && opened !== cur.id && state.turns.length) {
+      // 打开一个结束了的会话，或者回放放完：停在最后一段回答的开头，而不是它的末尾
+      opened = cur.id;
+      const says = list.querySelectorAll('.say');
+      const last = says[says.length - 1];
+      if (!isRunning() && last) {
+        scroller.scrollTop = Math.max(0, last.offsetTop - 16);
+        track();
+        return;
+      }
+    }
+    if (cur.id === null) opened = null;
+    if (keep) toBottom();
+  }
+
+  return { draw, pin() { pinned = true; toBottom(); } };
+}

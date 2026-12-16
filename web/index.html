@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>选品研究台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%2317211c'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+  <script>
+    // 主题要在首帧之前定下来，避免闪一下
+    try { const t = localStorage.getItem('xuanpin-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app" id="app" data-pane="stage">
+    <header class="top">
+      <button class="icon-btn rail-toggle" id="rail-toggle" type="button" aria-label="会话列表" aria-expanded="false"></button>
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="3"/><circle cx="16" cy="16" r="8.5"/></svg>
+        <span class="brand-name">选品研究台</span>
+        <span class="brand-org">圆方新零售</span>
+      </div>
+      <div class="top-title" id="top-title"></div>
+      <div class="top-status" id="top-status" role="status"></div>
+      <button class="icon-btn" id="theme" type="button" aria-label="切换深浅色" title="切换深浅色"></button>
+    </header>
+
+    <div class="alert" id="alert" role="alert" hidden></div>
+
+    <nav class="rail" id="rail" aria-label="会话列表">
+      <button class="new-btn" id="new-session" type="button">新调研</button>
+      <div class="rail-list" id="rail-list"></div>
+    </nav>
+    <div class="scrim" id="scrim"></div>
+
+    <div class="pane-switch" id="pane-switch" role="tablist" aria-label="切换视图">
+      <button type="button" role="tab" data-pane="stage">研究过程</button>
+      <button type="button" role="tab" data-pane="inspector">品类卡与来源</button>
+    </div>
+
+    <main class="stage" id="stage">
+      <section class="squad" id="squad" aria-label="研究小队"></section>
+      <section class="talk" aria-label="对话">
+        <div class="talk-scroll" id="talk-scroll">
+          <div class="talk-list" id="talk-list"></div>
+        </div>
+        <button class="to-latest" id="to-latest" type="button" hidden>回到最新</button>
+        <form class="composer" id="composer">
+          <label class="sr-only" for="prompt">你的问题</label>
+          <textarea id="prompt" name="prompt" rows="1" maxlength="4000"></textarea>
+          <button class="send" id="send" type="submit"></button>
+        </form>
+      </section>
+    </main>
+
+    <aside class="inspector" id="inspector" aria-label="品类卡、研究员和来源"></aside>
+  </div>
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+  <noscript>这个页面需要启用 JavaScript。</noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
