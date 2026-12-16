@@ -1,0 +1,112 @@
+"""进程内 MCP 工具：产区天气、保存品类卡、推送飞书多维表格。
+
+DeepSeek 的兼容层会忽略 tool_result.is_error，所以出错时文本里也要写明「错误」。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+from claude_agent_sdk import create_sdk_mcp_server, tool
+
+from ..config import load_settings
+from .cards import CARD_SCHEMA, card_to_feishu_fields, save_card
+from .weather import weather_outlook
+
+SERVER_NAME = "xuanpin"
+TOOL_NAMES = {
+    "weather": f"mcp__{SERVER_NAME}__get_weather_outlook",
+    "save_card": f"mcp__{SERVER_NAME}__save_category_card",
+    "feishu": f"mcp__{SERVER_NAME}__push_card_to_feishu",
+}
+
+
+def _text(payload: Any, error: bool = False) -> dict[str, Any]:
+    text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False, indent=2)
+    if error:
+        text = f"错误：{text}"
+    return {"content": [{"type": "text", "text": text}], "is_error": error}
+
+
+@tool(
+    "get_weather_outlook",
+    "查产区未来几天的天气（逐日最高温、最低温、降水量），用来判断上市窗口会提前、推迟还是缩短。"
+    "place 用地级市名（县级地名常查不到，如东港写丹东），province 必填（如 辽宁）；也可以直接给经纬度。",
+    {
+        "type": "object",
+        "properties": {
+            "place": {"type": "string", "description": "产区所属地级市，如 丹东"},
+            "province": {"type": "string", "description": "省份，如 辽宁"},
+            "days": {"type": "integer", "description": "预报天数，1-16，默认 10"},
+            "latitude": {"type": "number"},
+            "longitude": {"type": "number"},
+        },
+        "required": ["place", "province"],
+    },
+)
+async def get_weather_outlook(args: dict[str, Any]) -> dict[str, Any]:
+    try:
+        result = await weather_outlook(
+            args["place"], args.get("province", ""), args.get("days", 10),
+            args.get("latitude"), args.get("longitude"),
+        )
+    except Exception as exc:  # 网络错误等
+        return _text(f"天气查询失败：{exc}", error=True)
+    return _text(result, error="error" in result)
+
+
+@tool(
+    "save_category_card",
+    "调研结束时调用：把结构化的品类卡保存到本地（JSON 和 Markdown），返回文件路径。每个品种调用一次。",
+    CARD_SCHEMA,
+)
+async def save_category_card(args: dict[str, Any]) -> dict[str, Any]:
+    settings = load_settings()
+    paths = save_card(args, settings.output_dir)
+    return _text({"saved": paths})
+
+
+@tool(
+    "push_card_to_feishu",
+    "把已保存的品类卡写进飞书多维表格的「待确认」表，供选品同事审核。参数是 save_category_card 返回的 json 路径。",
+    {
+        "type": "object",
+        "properties": {"card_json_path": {"type": "string"}},
+        "required": ["card_json_path"],
+    },
+)
+async def push_card_to_feishu(args: dict[str, Any]) -> dict[str, Any]:
+    settings = load_settings()
+    if not settings.feishu_enabled:
+        return _text("飞书多维表格未配置（.env 里的 FEISHU_BASE_TOKEN 和 FEISHU_TABLE），已跳过推送，品类卡已保存在本地。")
+
+    from pathlib import Path
+
+    path = Path(args["card_json_path"]).resolve()
+    cards_dir = (settings.output_dir / "cards").resolve()
+    if cards_dir not in path.parents or not path.is_file():
+        return _text(f"只能推送 {cards_dir} 下已保存的品类卡：{path}", error=True)
+
+    fields = card_to_feishu_fields(json.loads(path.read_text(encoding="utf-8")))
+    proc = await asyncio.create_subprocess_exec(
+        "lark-cli", "--profile", settings.feishu_profile,
+        "base", "+record-upsert", "--as", "user",
+        "--base-token", settings.feishu_base_token,
+        "--table-id", settings.feishu_table,
+        "--json", json.dumps(fields, ensure_ascii=False),
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )
+    out, err = await proc.communicate()
+    if proc.returncode != 0:
+        return _text(f"lark-cli 返回 {proc.returncode}：{(err or out).decode(errors='ignore')[:800]}", error=True)
+    return _text({"pushed": True, "lark_cli": out.decode(errors="ignore")[:800]})
+
+
+def build_tool_server():
+    return create_sdk_mcp_server(
+        name=SERVER_NAME,
+        version="0.1.0",
+        tools=[get_weather_outlook, save_category_card, push_card_to_feishu],
+    )
