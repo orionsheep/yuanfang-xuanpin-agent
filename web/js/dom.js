@@ -61,6 +61,7 @@ const ICONS = {
   clip: ['M8 12.5l6.5-6.5a3 3 0 0 1 4.2 4.2L10 19a5 5 0 0 1-7-7l8-8'],
   attachment: ['M8 12.5l6.5-6.5a3 3 0 0 1 4.2 4.2L10 19a5 5 0 0 1-7-7l8-8'],
   bell: ['M6 16V11a6 6 0 0 1 12 0v5l2 2H4z', 'M10 21h4'],
+  rule: ['M6 4h12v17l-6-4-6 4z'],
 };
 
 export function icon(name, size = 16) {

@@ -19,6 +19,7 @@ from .agent import build_options
 from .config import PROJECT_ROOT, Settings
 from .events import Normalizer, summarize
 from .recorder import Recorder, dump, new_trace_path, now
+from .rules import Rules
 from .tools.attachments import agent_note, save_uploads
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
@@ -136,6 +137,8 @@ class LiveSession:
         self.task: asyncio.Task | None = None
         self._watchdog: asyncio.Task | None = None
         self.steps = 0                # 这一轮走了几步（主 agent 和研究员的工具调用都算）
+        self.rules = Rules(manager.settings.output_dir / "rules.json")
+        self.rules_key = ""           # 模型现在知道的是哪一版选品规矩
 
     # ----- 对外 -----
 
@@ -201,6 +204,7 @@ class LiveSession:
     async def _main(self, turn: dict[str, Any] | None) -> None:
         stderr_lines: list[str] = []
         options = build_options(self.manager.settings, stderr=stderr_lines.append, resume=self.resume, partial=True)
+        self.rules_key = self.rules.key()     # 系统提示词里已经是这一版
         try:
             if self.normalizer.turn_open:  # 接着一个没正常结束的会话继续：先把上一轮收尾
                 self.write({"kind": "error", "message": "上一轮没有正常结束。"})
@@ -209,7 +213,11 @@ class LiveSession:
                 while turn is not None:
                     self._set_state("running")
                     self.write({"kind": "prompt", "text": turn["text"], **({"files": turn["files"]} if turn["files"] else {})})
-                    await client.query(turn["ask"])
+                    ask = turn["ask"]
+                    if self.rules.key() != self.rules_key:   # 进程还活着时规矩变了：这一轮先告诉它
+                        self.rules_key = self.rules.key()
+                        ask = self.rules.change_note() + ask
+                    await client.query(ask)
                     fatal = False
                     async for msg in client.receive_response():
                         for rec in self.recorder.handle(msg):

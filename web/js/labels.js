@@ -45,7 +45,7 @@ export function pill(status, text) {
   return h('span', { class: `pill${tone}` }, statusIcon(status), text ?? turnLabel(status));
 }
 
-export const TOOL_VERB = { search: '搜索', fetch: '读网页', weather: '查天气', save_card: '存品类卡', feishu: '写飞书', attachment: '读附件' };
+export const TOOL_VERB = { search: '搜索', fetch: '读网页', weather: '查天气', save_card: '存品类卡', feishu: '写飞书', attachment: '读附件', rule: '选品规矩' };
 
 /** 一步操作的一行说明：网页优先用搜索结果里见过的标题，没有就用域名。 */
 export function stepTitle(state, step) {

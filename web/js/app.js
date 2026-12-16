@@ -121,6 +121,44 @@ function drawUsage() {
   setText($('rail-foot'), text);
 }
 
+// ---------- 选品规矩 ----------
+
+function drawRules() {
+  const head = $('rules-toggle');
+  const key = `${ui.rulesOpen}|${ui.rules.length}`;
+  if (head._key !== key) {
+    head._key = key;
+    head.replaceChildren(icon('rule', 15), h('span', null, '选品规矩'), h('b', null, String(ui.rules.length)), icon('chevron', 14));
+    head.setAttribute('aria-expanded', String(ui.rulesOpen));
+    $('rules-body').hidden = !ui.rulesOpen;
+  }
+  reconcile($('rules-list'), ui.rules, {
+    key: (r) => r.id,
+    version: (r) => r.text,
+    render: (r) => h('li', null, h('span', null, r.text),
+      h('button', { type: 'button', title: '删掉这条', 'aria-label': `删掉规矩：${r.text}`, onclick: () => guard(async () => {
+        ui.rules = (await api(`/api/rules/${encodeURIComponent(r.id)}/delete`, {})).rules;
+      }) }, icon('cross', 12))),
+  });
+}
+
+$('rules-toggle').addEventListener('click', () => {
+  ui.rulesOpen = !ui.rulesOpen;
+  prefs.set('rules', ui.rulesOpen ? 'open' : 'folded');
+  invalidate();
+});
+$('rules-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault(); });
+$('rules-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const field = $('rules-input');
+  const text = field.value.trim();
+  if (!text) return;
+  guard(async () => {
+    ui.rules = (await api('/api/rules', { text })).rules;
+    field.value = '';
+  });
+});
+
 // ---------- 顶栏 ----------
 
 /** 改名、删除只给自己的会话，而且不在跑、不在回放的时候。 */
@@ -398,6 +436,7 @@ onDraw(() => {
   drawGate();
   drawTop();
   drawRail();
+  drawRules();
   drawUsage();
   squad.draw();
   talk.draw();
@@ -413,8 +452,8 @@ setInterval(() => { if (!document.hidden && ui.sessions.some((s) => s.status ===
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSessions(); });
 
 guard(async () => {
-  const [meta, { sessions, limits }] = await Promise.all([api('/api/meta'), api('/api/sessions')]);
-  Object.assign(ui, { meta, sessions, limits });
+  const [meta, { sessions, limits, rules }] = await Promise.all([api('/api/meta'), api('/api/sessions')]);
+  Object.assign(ui, { meta, sessions, limits, rules: rules || [] });
   const want = route();
   const first = sessions[0];
   if (want === 'new' || (!want && !first)) go(null);

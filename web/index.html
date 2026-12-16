@@ -30,6 +30,17 @@
     <nav class="rail" id="rail" aria-label="会话列表">
       <button class="new-btn" id="new-session" type="button">新调研</button>
       <div class="rail-list" id="rail-list"></div>
+      <section class="rules" aria-label="选品规矩">
+        <button class="rules-head" id="rules-toggle" type="button" aria-expanded="false" aria-controls="rules-body" title="同事交代的长期标准，每次调研都遵守"></button>
+        <div class="rules-body" id="rules-body" hidden>
+          <ol class="rules-list" id="rules-list"></ol>
+          <form class="rules-form" id="rules-form">
+            <label class="sr-only" for="rules-input">加一条选品规矩</label>
+            <input id="rules-input" maxlength="200" placeholder="加一条，如：单价 200 元以上的先不考虑">
+            <button type="submit">记下</button>
+          </form>
+        </div>
+      </section>
       <p class="rail-foot" id="rail-foot"></p>
     </nav>
     <div class="scrim" id="scrim"></div>

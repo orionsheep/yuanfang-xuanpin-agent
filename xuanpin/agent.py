@@ -9,6 +9,7 @@ from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 from .config import PROJECT_ROOT, Settings, agent_env, load_settings
 from .prompts import MAIN_SYSTEM_PROMPT
 from .recorder import ConsolePrinter, Recorder, dump, new_trace_path, now
+from .rules import Rules
 from .subagents import SUBAGENTS
 from .tools import TOOL_NAMES, build_tool_server
 
@@ -28,7 +29,7 @@ def build_options(
     """resume：接着某个 SDK 会话继续聊；partial：把主 agent 的流式增量也发出来（前端打字效果）。"""
     settings.agent_home.mkdir(parents=True, exist_ok=True)
     return ClaudeAgentOptions(
-        system_prompt=MAIN_SYSTEM_PROMPT,
+        system_prompt=MAIN_SYSTEM_PROMPT + Rules(settings.output_dir / "rules.json").prompt_section(),
         model=settings.main_model,
         cwd=str(PROJECT_ROOT),
         env=agent_env(settings),

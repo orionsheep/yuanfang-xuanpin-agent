@@ -77,6 +77,8 @@ def tool_kind(name: str | None) -> str:
         return "feishu"
     if name.endswith("read_attachment"):
         return "attachment"
+    if name.endswith(("remember_rule", "forget_rule")):
+        return "rule"
     return "tool"
 
 
@@ -101,6 +103,8 @@ def describe_tool(name: str, args: dict[str, Any]) -> tuple[str, str, str | None
         return kind, str(args.get("variety") or args.get("category") or "品类卡"), None
     if kind == "feishu":
         return kind, "推送到飞书「待确认」表", None
+    if kind == "rule":
+        return kind, str(args.get("text") or f"删掉规矩 {args.get('id') or ''}"), None
     if kind == "attachment":
         part = args.get("part") or 1
         return kind, str(args.get("path") or "").rsplit("/", 1)[-1], f"第 {part} 段" if part != 1 else None

@@ -9,6 +9,7 @@
     POST /api/sessions/{id}/stop        停止当前这一轮
     POST /api/sessions/{id}/rename      {title} 改名（空字符串恢复成第一个问题）
     POST /api/sessions/{id}/delete      删除：移到 output/trash/，可以找回
+    GET  /api/rules                     选品规矩；POST {text} 加一条；POST /api/rules/{id}/delete 删一条
     POST /api/login                     {key} 输访问口令（设了 XUANPIN_ACCESS_KEY 时）
     GET  /                              前端页面（web/ 目录）
 
@@ -36,6 +37,7 @@ from .agent import SKILLS
 from .catalog import MAIN_AGENT_LABEL, agent_info, skill_info
 from .config import PROJECT_ROOT, Settings, load_settings
 from .guard import Access, Guard, session_cookie
+from .rules import RuleError, Rules
 from .sessions import SessionError, SessionManager
 from .subagents import SUBAGENTS
 from .tools.attachments import AttachmentError, parse_upload
@@ -112,7 +114,7 @@ async def meta(request: Request) -> JSONResponse:
 async def sessions(request: Request) -> JSONResponse:
     manager = _manager(request)
     if request.method == "GET":
-        return JSONResponse({"sessions": manager.list(), "limits": manager.limits()})
+        return JSONResponse({"sessions": manager.list(), "limits": manager.limits(), "rules": _rules(request).all()})
     try:
         sid = manager.create(*await _ask(request))
     except SessionError as exc:
@@ -149,6 +151,34 @@ async def delete(request: Request) -> JSONResponse:
     except SessionError as exc:
         return _error(exc.status, exc.message)
     return JSONResponse({"ok": True})
+
+
+def _rules(request: Request) -> Rules:
+    return Rules(_manager(request).settings.output_dir / "rules.json")
+
+
+async def rules(request: Request) -> JSONResponse:
+    if request.method == "GET":
+        return JSONResponse({"rules": _rules(request).all()})
+    try:
+        body = await _body(request)
+        rule = _rules(request).add(str(body.get("text") or ""))
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+    except RuleError as exc:
+        return _error(400, str(exc))
+    return JSONResponse({"rule": rule, "rules": _rules(request).all()}, status_code=201)
+
+
+async def forget(request: Request) -> JSONResponse:
+    try:
+        await _body(request)
+        _rules(request).remove(request.path_params["rid"])
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+    except RuleError as exc:
+        return _error(404, str(exc))
+    return JSONResponse({"rules": _rules(request).all()})
 
 
 async def stop(request: Request) -> JSONResponse:
@@ -250,6 +280,8 @@ ROUTES = [
     Route("/api/sessions/{sid}/stop", stop, methods=["POST"]),
     Route("/api/sessions/{sid}/rename", rename, methods=["POST"]),
     Route("/api/sessions/{sid}/delete", delete, methods=["POST"]),
+    Route("/api/rules", rules, methods=["GET", "POST"]),
+    Route("/api/rules/{rid}/delete", forget, methods=["POST"]),
     Mount("/", _Static(directory=WEB_DIR, html=True, check_dir=False)),
 ]
 app = create_app()
