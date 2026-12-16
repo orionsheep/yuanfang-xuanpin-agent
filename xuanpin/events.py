@@ -32,6 +32,7 @@ from .catalog import agent_info, skill_info
 AGENT_TOOLS = {"Agent", "Task"}
 TERMINAL = {"completed": "completed", "failed": "failed", "killed": "stopped", "stopped": "stopped"}
 REPORT_MIN_CHARS = 200    # 比这短的文字不算调研报告
+ASYNC_LAUNCHED = "Async agent launched"   # 子 agent 被放到后台时，Agent 工具马上返回的是这句话，不是报告
 RESULT_CHARS = 6000
 
 _HANDBACK = re.compile(r"The report follows:\s*")
@@ -259,7 +260,9 @@ class Normalizer:
         cid = rec.get("id")
         text = _plain(rec.get("content"))
         failed = bool(rec.get("is_error")) or text.startswith("错误：")
-        if cid in self._agents:
+        if cid in self._agents and text.startswith(ASYNC_LAUNCHED):
+            self._agents[cid]["background"] = True
+        elif cid in self._agents:
             status = "stopped" if self.stopping else ("failed" if failed else "completed")
             self._finish(emit, cid, status, None if failed else clean_handback(text), weak=True)
         elif cid in self._skill_calls:
@@ -313,7 +316,8 @@ class Normalizer:
 
     def _spawn(self, emit: Callable[..., None], aid: str, role: Any, title: Any, brief: Any) -> None:
         info = agent_info(role)
-        self._agents[aid] = {"status": "running", "turn": self.turn, "own_report": False, "sent_report": False}
+        self._agents[aid] = {"status": "running", "turn": self.turn, "background": False,
+                             "own_report": False, "sent_report": False}
         emit("agent_spawned", agent=aid, role=role or "", label=info["label"], short=info["short"],
              title=title or "", brief=brief or "")
 
@@ -339,7 +343,8 @@ class Normalizer:
     def _close_turn(self, emit: Callable[..., None], status: str, **data: Any) -> None:
         for aid, a in self._agents.items():
             if a["status"] == "running" and a["turn"] == self.turn:
-                self._finish(emit, aid, "completed" if status == "success" else "stopped")
+                # 还在后台跑就被收尾的，没有交回报告，不能算完成
+                self._finish(emit, aid, "completed" if status == "success" and not a["background"] else "stopped")
         emit("turn_finished", turn=self.turn, status=status, **{k: v for k, v in data.items() if v is not None})
         self.turn_open = False
         self.stopping = False

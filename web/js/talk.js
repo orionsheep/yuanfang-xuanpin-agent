@@ -171,6 +171,7 @@ export function createTalk(scroller, list, latestBtn) {
     }
     if (cur.id === null) opened = null;
     if (keep) toBottom();
+    track();   // 换到内容更短的会话时不会触发滚动事件，这里补一次
   }
 
   return { draw, pin() { pinned = true; toBottom(); } };

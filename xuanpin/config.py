@@ -65,6 +65,8 @@ def agent_env(s: Settings) -> dict[str, str]:
         "CLAUDE_CODE_EFFORT_LEVEL": s.effort,
         "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "786432",
         "CLAUDE_CONFIG_DIR": str(s.agent_home),
+        # 子 agent 一律在前台跑：放到后台的话，主 agent 不等报告就结束这一轮，调研结果会丢
+        "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
         # 不向 Anthropic 发送遥测等非必要请求
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "DISABLE_TELEMETRY": "1",
