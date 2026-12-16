@@ -10,8 +10,7 @@ export function createState() {
     agents: new Map(),    // 子 agent：id → {label, status, steps, rows, ...}
     steps: new Map(),     // 工具调用：id → step
     titles: new Map(),    // 搜索结果里见过、或者读网页读到的标题：urlKey → 标题
-    cards: [],            // 已保存的品类卡：{card, paths, ts, turn, id}
-    feishu: null,
+    cards: [],            // 已保存的品类卡：{card, paths, ts, turn, id, feishu 写入结果}
     draft: emptyDraft(),  // 主 agent 正在写、还没写完的内容
     lastTs: 0,
   };
@@ -74,8 +73,11 @@ export function apply(state, ev) {
 
     case 'agent_spawned': {
       state.draft = emptyDraft();
+      // 同一种研究员派了好几位时编上号，不然分不清谁是谁
+      const twins = turn.agentIds.map((id) => state.agents.get(id)).filter((a) => a.role === ev.role);
+      if (twins.length === 1) { twins[0].short = `${ev.short} 1`; twins[0].v += 1; }
       state.agents.set(ev.agent, {
-        ...lane(), id: ev.agent, turn: turn.n, role: ev.role, label: ev.label, short: ev.short,
+        ...lane(), id: ev.agent, turn: turn.n, role: ev.role, label: ev.label, short: twins.length ? `${ev.short} ${twins.length + 1}` : ev.short,
         title: ev.title, brief: ev.brief, status: 'running', ts: ev.ts, endTs: null,
         tokens: 0, report: '', p: 0,
       });
@@ -169,9 +171,11 @@ export function apply(state, ev) {
       turn.marks.push({ id: `card-${ev.seq}`, kind: 'save_card', ts: ev.ts, label: `存下品类卡：${ev.card.variety || ev.card.category || ''}` });
       break;
 
-    case 'feishu':
-      state.feishu = { status: ev.status, text: ev.text };
+    case 'feishu': {
+      const it = state.cards.find((c) => ev.card && c.paths.json === ev.card) || state.cards[state.cards.length - 1];
+      if (it) it.feishu = ev.status;
       break;
+    }
 
     case 'notice':
       push(turn, 'notice', { level: ev.level, text: ev.text });
@@ -192,6 +196,14 @@ export function apply(state, ev) {
 
     default:
   }
+}
+
+export const cardScore = (card) => Number(card.recommendation && card.recommendation.score) || 0;
+
+/** 默认打开哪张品类卡：最近一轮里推荐指数最高的，一样高就选先存的。 */
+export function mainCard(cards) {
+  const { turn } = cards[cards.length - 1];
+  return cards.reduce((best, c, i) => (c.turn === turn && (best < 0 || cardScore(c.card) > cardScore(cards[best].card)) ? i : best), -1);
 }
 
 export const isTool = (step) => step.kind !== 'thinking' && step.kind !== 'text';

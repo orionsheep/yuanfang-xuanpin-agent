@@ -14,7 +14,7 @@
     tool_call       {agent, id, tool, name, label, detail?}
     tool_result     {agent, id, ok, text, title?, links?, data?}   title 是读到的网页标题
     card_saved      {card, paths}
-    feishu          {status, text}                      pushed / skipped / failed
+    feishu          {status, text, card}                pushed / skipped / failed，card 是那张卡的 json 路径
     notice          {level, text}
     stopping        {}                                  用户点了停止
     turn_finished   {turn, status, turns?, duration_ms?, usage?, error?}   success / error / stopped / failed
@@ -255,8 +255,7 @@ class Normalizer:
         elif cid in self._calls:
             call = self._calls.pop(cid)
             extra: dict[str, Any] = {}
-            if self.project_root:  # 结果里不带本机的绝对路径
-                text = text.replace(self.project_root + "/", "")
+            text = self._relative(text)
             if call["tool"] == "search" and not failed:
                 links, text = parse_search(text)
                 extra["links"] = links[:12]
@@ -277,7 +276,12 @@ class Normalizer:
                 emit("card_saved", card=call["input"], paths=self._paths(text))
             elif call["tool"] == "feishu":
                 status = "failed" if failed else ("skipped" if "跳过" in text else "pushed")
-                emit("feishu", status=status, text=text[:300])
+                emit("feishu", status=status, text=text[:300], card=self._relative(call["input"].get("card_json_path")))
+
+    def _relative(self, text: Any) -> str:
+        """去掉本机的绝对路径，只留项目里的相对路径。"""
+        text = str(text or "")
+        return text.replace(self.project_root + "/", "") if self.project_root else text
 
     def _on_stopped(self, rec: dict[str, Any], emit: Callable[..., None]) -> None:
         if self.turn_open:

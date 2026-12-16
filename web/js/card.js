@@ -124,7 +124,7 @@ export function cardView(card, meta = {}) {
   ]);
   if (draft) facts.push(field('', 'pending', ghost()));
 
-  const feishu = meta.feishu && { pushed: '已写入飞书「待确认」表', skipped: '飞书未配置，只存在本地', failed: '写入飞书失败' }[meta.feishu.status];
+  const feishu = meta.feishu && { pushed: '已写入飞书「待确认」表', skipped: '飞书未配置，只存在本地', failed: '写入飞书失败' }[meta.feishu];
   return h('article', { class: 'card', 'aria-label': `品类卡：${card.variety || ''}` },
     h('header', { class: 'card-head' },
       h('div', { class: 'card-kind' }, h('span', { class: 'kicker' }, ['品类卡', card.category].filter(Boolean).join(' · ')), meta.ts && dateLabel(meta.ts)),

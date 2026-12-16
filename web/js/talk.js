@@ -84,7 +84,7 @@ const RENDER = {
 
 function versionOf(item) {
   const open = ui.open.has(item.id) || (item.step && ui.open.has(`tool-${item.step.id}`));
-  const agents = (item.agents || (item.agent ? [item.agent] : [])).map((id) => agentStatus(cur.state.agents.get(id)));
+  const agents = (item.agents || (item.agent ? [item.agent] : [])).map((id) => cur.state.agents.get(id)).map((a) => agentStatus(a) + a.short);
   return [item.v, open, agents.join(), item.step ? item.step.v : ''].join('|');
 }
 

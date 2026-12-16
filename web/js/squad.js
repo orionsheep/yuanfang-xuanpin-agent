@@ -98,6 +98,7 @@ export function createSquad(root) {
     const p = el._p;
     p.ts = lane.ts;
     setText(p.name, lane.label);
+    if (lane.title) p.label.title = lane.title;
     p.state.replaceChildren(statusIcon(lane.status), lane.stateText, ...(lane.stateMore ? [h('span', { class: 'lane-steps' }, lane.stateMore)] : []));
     p.now.replaceChildren(...lane.now);
     el.style.setProperty('--rows', Math.max(4, lane.steps.reduce((n, s) => Math.max(n, (s.row || 0) + 1), 0)));
@@ -151,7 +152,7 @@ export function createSquad(root) {
     if (step) now = [h('b', null, TOOL_VERB[step.kind] || step.name), stepTitle(state, step)];
     else if (status === 'running') now = [tools.length ? '正在看结果' : '正在读任务书'];
     return {
-      id, role: a.role, label: a.short, status, ts: a.ts, steps: tools, marks: [],
+      id, role: a.role, label: a.short, title: a.title, status, ts: a.ts, steps: tools, marks: [],
       spans: [{ key: 'life', cls: 'span', from: a.ts, to: status === 'interrupted' ? cur.state.lastTs : a.endTs }],
       stateText: status === 'running' ? '' : mmss((a.endTs ?? cur.state.lastTs) - a.ts),
       stateMore: status === 'running' ? '' : `${tools.length} 步`,

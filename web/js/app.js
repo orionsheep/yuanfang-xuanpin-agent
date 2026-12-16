@@ -99,12 +99,12 @@ function drawRail() {
     version: (s) => (s.group ? s.group : [s.title, s.status, s.duration_ms, s.cards.length, s.id === cur.id].join('|')),
     render: (s) => {
       if (s.group) return h('p', { class: 'rail-group' }, s.group);
-      const score = s.cards.length ? s.cards[s.cards.length - 1].score : null;
+      const score = Math.max(0, ...s.cards.map((c) => c.score || 0));   // 有好几张卡时显示最高的
       const bad = ['error', 'failed', 'interrupted'].includes(s.status);
       const meta = [
         h('span', null, dateLabel(s.started)),
         s.status === 'success' ? h('span', null, duration(s.duration_ms)) : h('span', { class: bad ? 'bad' : '' }, turnLabel(s.status)),
-        score && h('span', null, `推荐 ${score}/5`),
+        score > 0 && h('span', null, `推荐 ${score}/5`),
       ];
       return h('button', { class: 'session', type: 'button', 'aria-current': String(s.id === cur.id), onclick: () => go(s.id) },
         h('span', { class: 'session-title' }, s.title || '未命名'),

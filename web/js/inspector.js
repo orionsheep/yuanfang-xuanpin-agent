@@ -9,7 +9,7 @@ import { parsePartial } from './partial-json.js';
 import { agentStatus, cur, focusTurn, turnStatus } from './session.js';
 import { KINDS, collectSources } from './sources.js';
 import { avatar } from './sprites.js';
-import { isTool } from './store.js';
+import { cardScore, isTool, mainCard } from './store.js';
 import { actions, toggleOpen, ui } from './ui.js';
 
 const link = (url, text) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, text || url);
@@ -50,7 +50,7 @@ export function currentAgent() {
 // ---------- 品类卡 ----------
 
 function drawCard(panel) {
-  const { cards, feishu } = cur.state;
+  const { cards } = cur.state;
   const writing = writingCard();
   if (writing) {
     mount(panel, `draft¦${writing.json.length}`, () => [writingRow(writing.json.length), cardView(parsePartial(writing.json) || {}, { draft: true })]);
@@ -62,12 +62,12 @@ function drawCard(panel) {
       running ? '研究员的报告汇总之后，结论会整理成一张品类卡放在这里。' : '让它「调研」一个具体品种，就会产出一张品类卡：产区、窗口、口碑、行情、风险和推荐指数。'));
     return;
   }
-  const index = ui.card !== null && cards[ui.card] ? ui.card : cards.length - 1;
+  const index = ui.card !== null && cards[ui.card] ? ui.card : mainCard(cards);
   const it = cards[index];
-  mount(panel, `${cur.id}/${it.id}¦${cards.length}|${feishu ? feishu.status : ''}`, () => [
+  mount(panel, `${cur.id}/${it.id}¦${cards.length}|${it.feishu || ''}`, () => [
     cards.length > 1 && h('div', { class: 'picker' }, cards.map((c, i) => h('button', { type: 'button', 'aria-pressed': String(i === index), onclick: () => actions.showCard(i) },
-      splitVariety(c.card.variety || c.card.category)[0]))),
-    cardView(it.card, { ts: it.ts, paths: it.paths, feishu: index === cards.length - 1 ? feishu : null }),
+      splitVariety(c.card.variety || c.card.category)[0], cardScore(c.card) > 0 && h('b', null, `${cardScore(c.card)}/5`)))),
+    cardView(it.card, { ts: it.ts, paths: it.paths, feishu: it.feishu }),
   ]);
 }
 
@@ -140,8 +140,8 @@ function createAgentPanel(panel) {
     const status = agentStatus(a);
     const turn = state.turns.find((t) => t.n === a.turn);
     reconcile(who, turn.agentIds.map((x) => state.agents.get(x)), {
-      key: (x) => x.id, version: (x) => `${agentStatus(x)}|${x.id === id}`,
-      render: (x) => h('button', { type: 'button', 'aria-pressed': String(x.id === id), onclick: () => actions.selectAgent(x.id) }, statusIcon(agentStatus(x)), x.short),
+      key: (x) => x.id, version: (x) => `${agentStatus(x)}|${x.id === id}|${x.short}`,
+      render: (x) => h('button', { type: 'button', title: x.title, 'aria-pressed': String(x.id === id), onclick: () => actions.selectAgent(x.id) }, statusIcon(agentStatus(x)), x.short),
     });
     if (face._role !== a.role) {
       face._role = a.role;
