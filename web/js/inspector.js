@@ -8,6 +8,7 @@ import { markdown } from './markdown.js';
 import { parsePartial } from './partial-json.js';
 import { agentStatus, cur, focusTurn, turnStatus } from './session.js';
 import { KINDS, collectSources } from './sources.js';
+import { avatar } from './sprites.js';
 import { isTool } from './store.js';
 import { actions, toggleOpen, ui } from './ui.js';
 
@@ -114,13 +115,14 @@ function createAgentPanel(panel) {
   const who = h('div', { class: 'who', role: 'group', 'aria-label': '选择研究员' });
   const title = h('h3');
   const task = h('p');
+  const face = h('div', { class: 'agent-head' }, title, task);
   const figures = h('div', { class: 'figures num' });
   const TABS = [['steps', '过程'], ['report', '报告'], ['brief', '任务书']];
   const seg = h('div', { class: 'seg', role: 'tablist' }, TABS.map(([id, text]) => h('button', { type: 'button', role: 'tab', dataset: { tab: id }, onclick: () => actions.setAgentTab(id) }, text)));
   const steps = h('div', { class: 'steps' });
   const doc = h('div');
   const scroller = h('div', { class: 'agent-scroll', tabindex: '0' }, steps, doc);
-  const top = h('div', { class: 'agent-top' }, who, h('div', { class: 'agent-head' }, title, task), figures, seg);
+  const top = h('div', { class: 'agent-top' }, who, face, figures, seg);
   const none = h('div', { class: 'empty' }, h('strong', null, '还没有派出研究员'), '派发之后，这里能看到每位研究员搜了什么、读了什么、交回了什么。');
   panel.classList.add('split');
   panel.append(none, top, scroller);
@@ -141,6 +143,10 @@ function createAgentPanel(panel) {
       key: (x) => x.id, version: (x) => `${agentStatus(x)}|${x.id === id}`,
       render: (x) => h('button', { type: 'button', 'aria-pressed': String(x.id === id), onclick: () => actions.selectAgent(x.id) }, statusIcon(agentStatus(x)), x.short),
     });
+    if (face._role !== a.role) {
+      face._role = a.role;
+      face.replaceChildren(avatar(a.role, 36), title, task);
+    }
     setText(title, a.label);
     setText(task, a.title);
     const took = (a.endTs ?? state.lastTs) - a.ts;

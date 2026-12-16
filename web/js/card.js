@@ -70,7 +70,7 @@ function season(sw) {
   return [
     seasonBar(sw.months),
     h('dl', { class: 'when' }, rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)])),
-    sw.this_year && h('div', { class: 'this-year' }, h('p', { class: 'muted' }, '今年'), para(sw.this_year)),
+    sw.this_year && [h('p', { class: 'sub' }, '今年'), para(sw.this_year)],
   ];
 }
 
@@ -84,13 +84,13 @@ function origin(o) {
     o.notes && para(o.notes, 'muted'));
 }
 
-function score(rec) {
-  const n = Number(rec.score) || 0;
-  return h('div', { class: 'score' },
-    h('div', { class: 'score-num num' }, n, h('small', null, ' / 5')),
-    h('div', { class: 'pips', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map((i) => h('i', { class: i <= n ? 'on' : '' }))),
-    h('small', { class: 'muted' }, '推荐指数'));
+/** 推荐指数色块：4 分以上朱红，3 分金色，再低是白底。 */
+export function scoreTile(value, cls = '') {
+  const n = Number(value) || 0;
+  return h('div', { class: `score ${n >= 4 ? 'high' : n === 3 ? 'mid' : ''} ${cls}` }, h('b', null, n, h('small', null, '/5')), h('span', null, '推荐指数'));
 }
+
+const MOOD = { 好: 'good', 中: 'fair', 差: 'poor' };
 
 const ghost = () => [h('div', { class: 'ghost' }), h('div', { class: 'ghost' })];
 
@@ -104,15 +104,15 @@ export function cardView(card, meta = {}) {
   const facts = [];
   const add = (label, has, body, cls = '') => { if (has) facts.push(field(label, cls, body())); };
 
-  add('建议', rec.reason, () => [para(rec.reason), rec.suggested_action && [h('p', { class: 'muted' }, '下一步'), para(rec.suggested_action)]]);
+  add('建议', rec.reason, () => [para(rec.reason), rec.suggested_action && [h('p', { class: 'sub' }, '下一步'), para(rec.suggested_action)]]);
   add('窗口', card.season_window, () => season(card.season_window));
   add('产区', list(card.origins).length, () => list(card.origins).map(origin));
   add('口味', list(card.taste_profile).length, () => h('div', { class: 'tags' }, list(card.taste_profile).map((t) => h('span', null, t))));
   add('口碑', rep.overall, () => [
-    h('p', { class: 'mood' }, rep.overall),
+    h('p', { class: `mood ${MOOD[rep.overall] || ''}` }, rep.overall),
     list(rep.positives).length > 0 && items(list(rep.positives), 'plus'),
     list(rep.negatives).length > 0 && h('div', { class: 'minus-wrap' }, items(list(rep.negatives), 'minus')),
-    rep.jzh_users && h('div', { class: 'jzh' }, h('p', { class: 'muted' }, '江浙沪用户'), para(rep.jzh_users)),
+    rep.jzh_users && [h('p', { class: 'sub' }, '江浙沪用户'), para(rep.jzh_users)],
   ]);
   add('行情', card.price_reference, () => para(card.price_reference));
   add('故事', card.culture_story, () => para(card.culture_story));
@@ -127,9 +127,9 @@ export function cardView(card, meta = {}) {
   const feishu = meta.feishu && { pushed: '已写入飞书「待确认」表', skipped: '飞书未配置，只存在本地', failed: '写入飞书失败' }[meta.feishu.status];
   return h('article', { class: 'card', 'aria-label': `品类卡：${card.variety || ''}` },
     h('header', { class: 'card-head' },
-      h('div', { class: 'card-kind' }, ['品类卡', card.category, meta.ts && dateLabel(meta.ts)].filter(Boolean).join('　')),
-      h('div', null, h('h3', null, name || '…'), alias && h('p', { class: 'card-alias' }, alias)),
-      rec.score ? score(rec) : null),
+      h('div', { class: 'card-kind' }, h('span', { class: 'kicker' }, ['品类卡', card.category].filter(Boolean).join(' · ')), meta.ts && dateLabel(meta.ts)),
+      h('div', { class: 'card-name' }, h('h3', null, name || '…'), alias && h('p', { class: 'card-alias' }, alias)),
+      rec.score ? scoreTile(rec.score) : null),
     h('div', { class: 'facts' }, facts),
     !draft && h('footer', { class: 'card-foot' }, meta.paths && meta.paths.markdown && h('code', null, meta.paths.markdown), feishu && h('span', null, feishu)));
 }

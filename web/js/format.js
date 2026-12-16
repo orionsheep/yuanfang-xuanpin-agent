@@ -46,9 +46,9 @@ export const splitVariety = (name) => {
   return m ? [m[1], m[2]] : [name || '', ''];
 };
 
-/** 时间轴的刻度间隔：让整条轴上大约有 5～8 个刻度。 */
-export const niceStep = (ms) => {
+/** 时间轴的刻度间隔：整条轴上最多 most 段。 */
+export const niceStep = (ms, most = 7) => {
   const steps = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
   const sec = ms / 1000;
-  return (steps.find((st) => sec / st <= 7) || 3600) * 1000;
+  return (steps.find((st) => sec / st <= most) || 3600) * 1000;
 };

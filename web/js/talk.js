@@ -1,10 +1,12 @@
 // 和主 agent 的对话：提问、思考、派发、交回报告、存卡、最终回答，以及正在生成的草稿。
 
+import { scoreTile } from './card.js';
 import { h, icon, reconcile } from './dom.js';
 import { compact, duration, splitVariety } from './format.js';
 import { TOOL_VERB, agentLabel, statusText, stepTitle, turnLabel } from './labels.js';
 import { markdown } from './markdown.js';
 import { agentStatus, cur, isRunning, turnStatus } from './session.js';
+import { avatar, skillArt } from './sprites.js';
 import { mainActivity } from './store.js';
 import { actions, toggleOpen, ui } from './ui.js';
 
@@ -30,7 +32,7 @@ const RENDER = {
     item.agents.map((id) => {
       const a = cur.state.agents.get(id);
       return h('button', { class: 'crew-row', type: 'button', onclick: () => actions.selectAgent(id) },
-        h('span', null, a.label), h('span', { class: 'grow' }, a.title), statusText(agentStatus(a)));
+        avatar(a.role, 18), h('b', null, a.label), h('span', { class: 'grow' }, a.title), statusText(agentStatus(a)));
     })),
 
   report: (item) => {
@@ -38,7 +40,7 @@ const RENDER = {
     const status = agentStatus(a);
     const ok = status === 'completed';
     return h('button', { class: `act${status === 'failed' ? ' bad' : ''}`, type: 'button', onclick: () => actions.selectAgent(item.agent, 'report') },
-      icon(ok ? 'check' : status === 'stopped' ? 'stopped' : 'warn'),
+      avatar(a.role, 12), icon(ok ? 'check' : status === 'stopped' ? 'stopped' : 'warn', 14),
       h('span', { class: 'grow' }, h('b', null, a.short), ok ? ` 交回报告${agentTime(a)}` : ` ${agentLabel(status)}${agentTime(a)}`),
       ok && h('span', { class: 'link-ish' }, '看报告'));
   },
@@ -62,7 +64,8 @@ const RENDER = {
     const [name, alias] = splitVariety(card.variety || card.category);
     const score = card.recommendation && card.recommendation.score;
     return h('button', { class: 'cardlet', type: 'button', onclick: () => actions.showCard(item.index) },
-      h('span', null, h('strong', null, name), h('small', null, [card.category, alias, score && `推荐 ${score}/5`].filter(Boolean).join('　'))),
+      score && scoreTile(score, 'mini'),
+      h('span', null, h('strong', null, name), h('small', null, [card.category, alias].filter(Boolean).join('　'))),
       h('span', { class: 'link-ish' }, '看品类卡'));
   },
 
@@ -122,26 +125,27 @@ function draftRows() {
 function hello() {
   const skills = ui.meta ? ui.meta.skills : [];
   return h('div', { class: 'hello' },
-    h('h2', null, '今天想研究哪个品类？'),
+    h('p', { class: 'duo' }, h('b', null, '永联实业'), h('span', null, '新零售 · 时令选品')),
+    h('h2', null, '今天想研究', h('em', null, '哪个品类？')),
     h('p', null, '直接提问就行。主研究员会选一套剧本，把任务拆给几位研究员并行去查，最后汇总成结论或品类卡。'),
     h('div', { class: 'plays' }, skills.map((s) => h('button', { class: 'playbook', type: 'button', onclick: () => actions.fillPrompt(s.example) },
-      h('b', null, s.label), h('span', null, s.blurb), h('em', null, `试试：${s.example}`)))));
+      skillArt(s.name), h('b', null, s.label), h('span', null, s.blurb), h('span', { class: 'link-ish' }, `试试：${s.example}`)))));
 }
 
 export function createTalk(scroller, list, latestBtn) {
   let pinned = true;
-  let opened = null;        // 已经定位到回答开头的会话
+  let opened = null;        // 已经定位过的会话，'new' 表示欢迎页
   latestBtn.prepend(icon('down', 13));
 
   const toBottom = () => { scroller.scrollTop = scroller.scrollHeight; };
   const track = () => {
     pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
-    latestBtn.hidden = pinned;
+    latestBtn.hidden = pinned || cur.id === null;
   };
   scroller.addEventListener('scroll', track, { passive: true });
   latestBtn.addEventListener('click', () => { pinned = true; toBottom(); });
   // 内容变高（图片、字体、展开）时如果本来就贴着底部，继续贴着
-  new ResizeObserver(() => { if (pinned) toBottom(); }).observe(scroller);
+  new ResizeObserver(() => { if (pinned && cur.id !== null) toBottom(); }).observe(scroller);
 
   function draw() {
     const { state } = cur;
@@ -157,20 +161,19 @@ export function createTalk(scroller, list, latestBtn) {
     const keep = pinned;
     reconcile(list, rows, { key: (r) => `${cur.id}/${r.id}`, version: (r) => r.v, render: (r, prev) => r.render(prev) });
 
-    if (cur.replay) opened = null;
-    else if (cur.id !== null && opened !== cur.id && state.turns.length) {
-      // 打开一个结束了的会话，或者回放放完：停在最后一段回答的开头，而不是它的末尾
+    if (cur.id === null) {
+      if (opened !== 'new') scroller.scrollTop = 0;
+      opened = 'new';
+    } else if (!cur.replay && opened !== cur.id && state.turns.length) {
+      // 打开一个结束了的会话，或者回放放完：停在最后一段回答的开头，而不是它的末尾。还在跑的就跟着最新内容走
       opened = cur.id;
-      const says = list.querySelectorAll('.say');
-      const last = says[says.length - 1];
-      if (!isRunning() && last) {
-        scroller.scrollTop = Math.max(0, last.offsetTop - 16);
-        track();
-        return;
-      }
+      const last = isRunning() ? null : [...list.querySelectorAll('.say')].pop();
+      if (last) scroller.scrollTop = Math.max(0, last.offsetTop - 16);
+      else toBottom();
+    } else {
+      if (cur.replay) opened = null;
+      if (keep) toBottom();
     }
-    if (cur.id === null) opened = null;
-    if (keep) toBottom();
     track();   // 换到内容更短的会话时不会触发滚动事件，这里补一次
   }
 

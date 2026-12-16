@@ -27,7 +27,7 @@ export function h(tag, attrs, ...children) {
   return append(setAttrs(document.createElement(tag), attrs), children);
 }
 
-function s(tag, attrs) {
+export function svg(tag, attrs) {
   return setAttrs(document.createElementNS(SVG_NS, tag), attrs);
 }
 
@@ -59,8 +59,8 @@ const ICONS = {
 };
 
 export function icon(name, size = 16) {
-  const el = s('svg', { viewBox: '0 0 24 24', width: size, height: size, class: `icon icon-${name}`, 'aria-hidden': 'true' });
-  for (const d of ICONS[name] || ICONS.tool) el.append(s('path', { d }));
+  const el = svg('svg', { viewBox: '0 0 24 24', width: size, height: size, class: `icon icon-${name}`, 'aria-hidden': 'true' });
+  for (const d of ICONS[name] || ICONS.tool) el.append(svg('path', { d }));
   return el;
 }
 

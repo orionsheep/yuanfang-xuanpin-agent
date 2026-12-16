@@ -222,8 +222,7 @@ for (const b of $('pane-switch').children) b.addEventListener('click', () => { u
 $('theme').append(icon('theme', 18));
 $('theme').addEventListener('click', () => {
   const root = document.documentElement;
-  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-  root.dataset.theme = dark ? 'light' : 'dark';
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
   try { localStorage.setItem('xuanpin-theme', root.dataset.theme); } catch { /* 隐私模式下不记 */ }
 });
 
@@ -252,6 +251,10 @@ onDraw(() => {
 
 // 运行中或回放时，时钟在走但不一定有新事件：只更新播放头和计时
 setInterval(() => { if (isRunning()) squad.tick(); }, 250);
+
+// 推送只管当前会话。别的会话在跑时隔几秒取一次列表，切回这个页面时也取一次，状态才不会停在「进行中」
+setInterval(() => { if (!document.hidden && ui.sessions.some((s) => s.status === 'running' && s.id !== cur.id)) refreshSessions(); }, 4000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSessions(); });
 
 guard(async () => {
   const [meta, { sessions }] = await Promise.all([api('/api/meta'), api('/api/sessions')]);

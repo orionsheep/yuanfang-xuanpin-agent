@@ -6,6 +6,7 @@ import { h, icon, reconcile, setStyle, setText } from './dom.js';
 import { mmss, niceStep } from './format.js';
 import { TOOL_VERB, statusIcon, stepTitle, turnLabel } from './labels.js';
 import { SPEEDS, agentStatus, cur, exitReplay, focusTurn, isRunning, nowTs, pause, seek, turnStatus } from './session.js';
+import { avatar } from './sprites.js';
 import { currentStep, isTool, mainActivity, waitingSpans } from './store.js';
 import { actions, ui } from './ui.js';
 
@@ -69,7 +70,7 @@ export function createSquad(root) {
   const head = h('div', { class: 'playhead' });
   const roll = h('div', { class: 'roll-in' }, axisRow, grid, lanes, h('div', { class: 'plot over', 'aria-hidden': 'true' }, head));
   const legend = h('div', { class: 'legend' },
-    [['search', '搜索'], ['fetch', '读网页'], ['tool', '其他工具'], ['failed', '失败'], ['waiting', '主研究员在等']]
+    [['search', '搜索'], ['fetch', '读网页'], ['tool', '其他工具'], ['failed', '失败'], ['waiting', '主研究员在等'], ['skill', '加载剧本'], ['spawn', '派发'], ['save_card', '存品类卡']]
       .map(([cls, text]) => h('span', { class: cls }, h('i'), text)));
   root.append(
     h('div', { class: 'squad-head' }, h('h2', null, '研究小队'), rounds, sum, h('div', { class: 'transport' }, exitBtn, playBtn, speeds, time)),
@@ -79,14 +80,14 @@ export function createSquad(root) {
 
   // ---------- 轨道 ----------
 
-  function laneShell(id, pick) {
+  function laneShell({ id, pick, role }) {
     const name = h('span', { class: 'lane-name' });
     const state = h('span', { class: 'lane-state' });
     const marks = h('div', { class: 'layer' });
     const spans = h('div', { class: 'layer' });
     const bars = h('div', { class: 'layer' });
     const now = h('div', { class: 'lane-now' });
-    const label = h(pick ? 'button' : 'div', { class: 'lane-label', ...(pick ? { type: 'button', onclick: pick } : {}) }, name, state);
+    const label = h(pick ? 'button' : 'div', { class: 'lane-label', ...(pick ? { type: 'button', onclick: pick } : {}) }, avatar(role), name, state);
     const el = h('div', { class: 'lane', dataset: { lane: id } }, label, h('div', { class: 'lane-body' }, h('div', { class: 'track' }, spans, bars, marks), now));
     el._p = { label, name, state, marks, spans, bars, now, t0: 0 };
     return el;
@@ -96,7 +97,7 @@ export function createSquad(root) {
     const p = el._p;
     p.ts = lane.ts;
     setText(p.name, lane.label);
-    p.state.replaceChildren(statusIcon(lane.status), lane.stateText);
+    p.state.replaceChildren(statusIcon(lane.status), lane.stateText, ...(lane.stateMore ? [h('span', { class: 'lane-steps' }, lane.stateMore)] : []));
     p.now.replaceChildren(...lane.now);
     el.style.setProperty('--rows', Math.max(4, lane.steps.reduce((n, s) => Math.max(n, (s.row || 0) + 1), 0)));
     const at = (item, from, to) => {
@@ -132,8 +133,9 @@ export function createSquad(root) {
     const activity = status === 'running' ? mainActivity(state, turn)
       : [turn.agentIds.length && `派出 ${turn.agentIds.length} 位研究员`, saved && `存下 ${saved} 张品类卡`].filter(Boolean).join('，') || turnLabel(status);
     return {
-      id: `main-${turn.n}`, label: ui.meta ? ui.meta.main_agent : '主研究员', status, ts: turn.ts, spans, marks,
-      steps: turn.main.steps.filter((s) => s.kind !== 'save_card' || s.ok === false),
+      id: `main-${turn.n}`, role: 'main', label: ui.meta ? ui.meta.main_agent : '主研究员', status, ts: turn.ts, spans, marks,
+      // 存卡已经有标记，写飞书一瞬间就完成：这两步只有失败了才画出来
+      steps: turn.main.steps.filter((s) => !['save_card', 'feishu'].includes(s.kind) || s.ok === false),
       stateText: status === 'running' ? '' : turnLabel(status), now: [activity],
       version: [turn.main.v, marks.map((m) => m.label).join(), spans.map((s) => `${s.from}-${s.to}`).join(), status, activity].join('|'),
     };
@@ -148,33 +150,38 @@ export function createSquad(root) {
     if (step) now = [h('b', null, TOOL_VERB[step.kind] || step.name), stepTitle(state, step)];
     else if (status === 'running') now = [tools.length ? '正在看结果' : '正在读任务书'];
     return {
-      id, label: a.short, status, ts: a.ts, steps: tools, marks: [],
+      id, role: a.role, label: a.short, status, ts: a.ts, steps: tools, marks: [],
       spans: [{ key: 'life', cls: 'span', from: a.ts, to: status === 'interrupted' ? cur.state.lastTs : a.endTs }],
-      stateText: status === 'running' ? '' : `${mmss((a.endTs ?? cur.state.lastTs) - a.ts)}，${tools.length} 步`,
+      stateText: status === 'running' ? '' : mmss((a.endTs ?? cur.state.lastTs) - a.ts),
+      stateMore: status === 'running' ? '' : `${tools.length} 步`,
       now, pick: () => actions.selectAgent(id), version: `${a.v}|${status}`,
     };
   }
 
-  function idleLane(info, text) {
-    return { id: `idle-${info.name}`, idle: true, label: info.label, text, version: text };
+  /** 还没派出去的研究员：没有任务时是一排待命的名片，主研究员正在想怎么派时是空轨道。 */
+  function idleRow(info, card) {
+    return { id: `${card ? 'mate' : 'idle'}-${info.name}`, idle: true, card, info, version: 0 };
   }
+
+  const drawIdle = ({ card, info }) => (card
+    ? h('div', { class: 'mate' }, avatar(info.name, 30), h('span', null, h('b', null, info.label), h('small', null, h('i', { class: 'dot' }), '待命')), h('p', null, info.description))
+    : h('div', { class: 'lane idle' }, h('div', { class: 'lane-label' }, avatar(info.name, 18), h('span', { class: 'lane-name' }, info.short)),
+      h('div', { class: 'lane-body' }, h('div', { class: 'lane-now' }, '待命'))));
 
   function drawLanes(state, turn) {
     const roster = ui.meta ? ui.meta.agents : [];
     let rows;
-    if (!turn) rows = roster.map((a) => idleLane(a, a.description));
+    if (!turn) rows = roster.map((a) => idleRow(a, true));
     else {
       rows = [mainLane(state, turn), ...turn.agentIds.map((id) => agentLane(state, id))];
-      if (!turn.agentIds.length && turnStatus(turn) === 'running') rows.push(...roster.map((a) => idleLane(a, '待命')));
+      if (!turn.agentIds.length && turnStatus(turn) === 'running') rows.push(...roster.map((a) => idleRow(a, false)));
     }
+    lanes.classList.toggle('roster', !turn);
     reconcile(lanes, rows, {
       key: (r) => r.id, version: (r) => r.version,
       render: (r, prev) => {
-        if (r.idle) {
-          return h('div', { class: 'lane idle' }, h('div', { class: 'lane-label' }, h('span', { class: 'lane-name' }, r.label)),
-            h('div', { class: 'lane-body' }, h('div', { class: 'lane-now' }, r.text)));
-        }
-        return fillLane(prev || laneShell(r.id, r.pick), r, turn.ts);
+        if (r.idle) return drawIdle(r);
+        return fillLane(prev || laneShell(r), r, turn.ts);
       },
     });
     const picked = actions.currentAgent();
@@ -191,7 +198,7 @@ export function createSquad(root) {
   // ---------- 刻度 ----------
 
   function drawAxis(d) {
-    const step = niceStep(d * 1000) / 1000;
+    const step = niceStep(d * 1000, Math.min(7, Math.max(2, Math.floor(axis.clientWidth / 50)))) / 1000;  // 窄屏上少画几个，免得数字挤在一起
     const marks = [];
     for (let t = 0; t <= d; t += step) marks.push(t);
     ticks.replaceChildren(...marks.map((t) => h('span', { class: `tick${t > d * 0.96 ? ' last' : ''}`, style: { left: `${(t / d) * 100}%` } }, mmss(t * 1000))));
@@ -282,6 +289,8 @@ export function createSquad(root) {
       if (row._p && row._p.state.querySelector('.dot')) setText(row._p.state.lastChild, mmss(now - row._p.ts));
     }
   }
+
+  new ResizeObserver(() => { if (shown.domain) drawAxis(shown.domain); }).observe(axis);
 
   // ---------- 拖动刻度条 ----------
 
