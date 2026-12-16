@@ -10,6 +10,7 @@
     POST /api/sessions/{id}/rename      {title} 改名（空字符串恢复成第一个问题）
     POST /api/sessions/{id}/delete      删除：移到 output/trash/，可以找回
     GET  /api/rules                     选品规矩；POST {text} 加一条；POST /api/rules/{id}/delete 删一条
+    GET  /api/patrol                    最新一份时令巡检；POST /api/patrol/run 马上跑一次
     POST /api/login                     {key} 输访问口令（设了 XUANPIN_ACCESS_KEY 时）
     GET  /                              前端页面（web/ 目录）
 
@@ -37,6 +38,7 @@ from .agent import SKILLS
 from .catalog import MAIN_AGENT_LABEL, agent_info, skill_info
 from .config import PROJECT_ROOT, Settings, load_settings
 from .guard import Access, Guard, session_cookie
+from .patrol import Patrol, WatchlistError
 from .rules import RuleError, Rules
 from .sessions import SessionError, SessionManager
 from .subagents import SUBAGENTS
@@ -157,6 +159,23 @@ def _rules(request: Request) -> Rules:
     return Rules(_manager(request).settings.output_dir / "rules.json")
 
 
+async def patrol(request: Request) -> JSONResponse:
+    watcher: Patrol = request.app.state.patrol
+    return JSONResponse({"patrol": watcher.latest(), **watcher.info()})
+
+
+async def patrol_run(request: Request) -> JSONResponse:
+    watcher: Patrol = request.app.state.patrol
+    try:
+        await _body(request)
+        result = await watcher.run()
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+    except WatchlistError as exc:
+        return _error(400, str(exc))
+    return JSONResponse({"patrol": result, **watcher.info()})
+
+
 async def rules(request: Request) -> JSONResponse:
     if request.method == "GET":
         return JSONResponse({"rules": _rules(request).all()})
@@ -259,10 +278,14 @@ def create_app(settings: Settings | None = None, access: Access | None = None) -
 
     @contextlib.asynccontextmanager
     async def lifespan(app: Starlette):
-        app.state.manager = SessionManager(settings or load_settings())
+        current = settings or load_settings()
+        app.state.manager = SessionManager(current)
+        app.state.patrol = Patrol(current)
+        app.state.patrol.start()         # 每天定时巡检；今天还没跑过就补跑
         try:
             yield
         finally:
+            await app.state.patrol.stop()
             await app.state.manager.shutdown()
 
     inner = Starlette(lifespan=lifespan, routes=ROUTES)
@@ -282,6 +305,8 @@ ROUTES = [
     Route("/api/sessions/{sid}/delete", delete, methods=["POST"]),
     Route("/api/rules", rules, methods=["GET", "POST"]),
     Route("/api/rules/{rid}/delete", forget, methods=["POST"]),
+    Route("/api/patrol", patrol),
+    Route("/api/patrol/run", patrol_run, methods=["POST"]),
     Mount("/", _Static(directory=WEB_DIR, html=True, check_dir=False)),
 ]
 app = create_app()

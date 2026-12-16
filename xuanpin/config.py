@@ -53,6 +53,8 @@ class Settings:
     max_steps: int = MAX_STEPS
     max_running: int = MAX_RUNNING
     daily_runs: int = DAILY_RUNS
+    watchlist: Path = PROJECT_ROOT / "config" / "watchlist.json"   # 每日巡检的商品清单和节日表
+    patrol_at: str = "08:00"                                         # 每天几点巡检；off = 只手动跑
 
     @property
     def feishu_enabled(self) -> bool:
@@ -78,6 +80,8 @@ def load_settings() -> Settings:
         feishu_base_token=os.getenv("FEISHU_BASE_TOKEN", "").strip(),
         feishu_table=os.getenv("FEISHU_TABLE", "").strip(),
         max_budget_usd=float(budget) if budget else None,
+        watchlist=PROJECT_ROOT / os.getenv("XUANPIN_WATCHLIST", "config/watchlist.json"),
+        patrol_at=os.getenv("XUANPIN_PATROL_AT", "08:00").strip(),
     )
 
 

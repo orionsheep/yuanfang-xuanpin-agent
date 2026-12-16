@@ -27,6 +27,10 @@ export const ui = {
   confirmDelete: false,   // 点了一下删除，等第二下确认
   files: [],              // 输入框里选好、还没发出去的附件（File 对象）
   rules: [],              // 选品规矩
+  patrol: null,           // 最新一份时令巡检（/api/patrol）
+  patrolInfo: null,       // 定时设置：{at, running, error}
+  patrolBusy: false,
+  patrolAll: false,       // 提醒全部展开
   rulesOpen: prefs.get('rules') === 'open',
 };
 

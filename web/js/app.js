@@ -8,6 +8,7 @@ import { api, ask, closeSession, cur, exitReplay, focusTurn, isRunning, openSess
 import { createSquad } from './squad.js';
 import { createTalk } from './talk.js';
 import { actions, invalidate, onDraw, prefs, ui } from './ui.js';
+import { loadPatrol } from './patrol.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -454,6 +455,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 guard(async () => {
   const [meta, { sessions, limits, rules }] = await Promise.all([api('/api/meta'), api('/api/sessions')]);
   Object.assign(ui, { meta, sessions, limits, rules: rules || [] });
+  loadPatrol();
   const want = route();
   const first = sessions[0];
   if (want === 'new' || (!want && !first)) go(null);

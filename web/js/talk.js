@@ -5,6 +5,7 @@ import { h, icon, reconcile } from './dom.js';
 import { compact, duration, sizeLabel, splitVariety } from './format.js';
 import { TOOL_VERB, agentLabel, statusText, stepTitle, turnLabel } from './labels.js';
 import { markdown } from './markdown.js';
+import { patrolBox, patrolVersion } from './patrol.js';
 import { agentStatus, cur, isRunning, turnStatus } from './session.js';
 import { avatar, skillArt } from './sprites.js';
 import { mainActivity } from './store.js';
@@ -129,6 +130,7 @@ function hello() {
     h('p', { class: 'duo' }, h('b', null, '永联实业'), h('span', null, '新零售 · 时令选品')),
     h('h2', null, '今天想研究', h('em', null, '哪个品类？')),
     h('p', null, '直接提问就行。主研究员会选一套剧本，把任务拆给几位研究员并行去查，最后汇总成结论或品类卡。'),
+    patrolBox(),
     h('div', { class: 'plays' }, skills.map((s) => h('button', { class: 'playbook', type: 'button', onclick: () => actions.fillPrompt(s.example) },
       skillArt(s.name), h('b', null, s.label), h('span', null, s.blurb), h('span', { class: 'link-ish' }, `试试：${s.example}`)))));
 }
@@ -151,7 +153,7 @@ export function createTalk(scroller, list, latestBtn) {
   function draw() {
     const { state } = cur;
     const rows = [];
-    if (cur.id === null && !cur.pending) rows.push({ id: `hello-${ui.meta ? 1 : 0}`, v: 0, render: hello });
+    if (cur.id === null && !cur.pending) rows.push({ id: `hello-${ui.meta ? 1 : 0}`, v: patrolVersion(), render: hello });
     for (const turn of state.turns) {
       for (const item of turn.items) {
         if (item.type === 'tool' && item.step.kind === 'save_card' && item.step.ok) continue;  // 后面紧跟着品类卡那一行

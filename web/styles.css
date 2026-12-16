@@ -334,6 +334,51 @@ button.act:hover { background: var(--pale); }
 .send.halt:not(:disabled):hover { background: var(--blush); }
 .send .icon { width: 15px; height: 15px; stroke-width: 2.6; }
 
+/* 今日巡检（欢迎页） */
+.patrol { margin: 0 0 24px; border: 3px solid var(--edge); background: var(--surface); box-shadow: 5px 5px 0 var(--drop); }
+.patrol-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 9px 12px 9px 14px; border-bottom: 2px solid var(--edge); background: var(--sunken); }
+.patrol-head h3 { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 900; }
+.patrol-meta { flex: 1; min-width: 12em; color: var(--ink-3); font-size: 12.5px; }
+.patrol-run { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border: 2px solid var(--edge); background: var(--surface); font-size: 13px; font-weight: 700; }
+.patrol-run:hover:not(:disabled) { background: var(--pale); }
+.patrol-run:disabled { color: var(--ink-3); }
+.patrol-list { list-style: none; margin: 0; padding: 0; }
+.pr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 10px 12px 10px 14px; border-bottom: 1.5px solid var(--line); }
+.pr-icon { display: grid; place-items: center; width: 26px; height: 26px; margin-top: 1px; border: 2px solid currentColor; }
+.pr.warn .pr-icon { color: var(--red-text); }
+.pr.good .pr-icon { color: var(--teal-text); }
+.pr.info .pr-icon { color: var(--ink-2); }
+.pr-main b { display: block; font-size: 14.5px; font-weight: 800; line-height: 1.45; }
+.pr-main p { margin: 2px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+.pr-main small { display: block; margin-top: 3px; color: var(--ink-3); font-size: 12px; line-height: 1.55; }
+.pr-go { align-self: center; height: 30px; padding: 0 10px; border: 2px solid var(--edge); background: var(--solid); color: var(--on-solid); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.pr-go:hover { border-color: var(--red); background: var(--red); color: #fff; }
+.patrol-more { display: block; width: 100%; padding: 8px; border-bottom: 1.5px solid var(--line); color: var(--ink-2); font-size: 13px; font-weight: 700; }
+.patrol-more:hover { color: var(--red-text); }
+.patrol-note { margin: 0; padding: 10px 14px; color: var(--ink-3); font-size: 13px; }
+.patrol-note.stale { border-bottom: 1.5px solid var(--line); color: var(--red-text); }
+.wincal { padding: 12px 14px 8px; }
+.wc-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-bottom: 8px; font-size: 13px; font-weight: 800; }
+.wc-title .season-key { margin: 0; font-weight: 500; }
+.wc-row { display: grid; grid-template-columns: minmax(8em, 12em) minmax(0, 1fr); gap: 10px; align-items: center; min-height: 26px; }
+.wc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; }
+.wc-name small { margin-left: 6px; color: var(--ink-3); font-size: 11.5px; font-weight: 500; }
+.wc-row.ending .wc-name small, .wc-row.coming .wc-name small { color: var(--red-text); font-weight: 700; }
+.wc-track { position: relative; height: 16px; border: 1.5px solid var(--line-strong); background: var(--sunken); }
+.wc-track i { position: absolute; top: 0; bottom: 0; }
+.wc-track i.on { background: var(--pale); }
+.wc-track i.peak { background: var(--teal); }
+.wc-track i.wc-tick { width: 1px; background: var(--line-strong); }
+.wc-now { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; background: var(--red); }
+.wc-months { position: relative; height: 18px; color: var(--ink-3); font: 600 11px var(--mono); }
+.wc-months span { position: absolute; top: 3px; padding-left: 3px; white-space: nowrap; }
+@media (max-width: 560px) {
+  .pr { grid-template-columns: auto minmax(0, 1fr); }
+  .pr-go { grid-column: 2; justify-self: start; }
+  .wc-row { grid-template-columns: 6.5em minmax(0, 1fr); }
+  .wc-name small { display: none; }
+}
+
 /* 新调研 */
 .hello { padding: 4px 6px 8px 2px; }
 .duo { display: inline-flex; border: 2px solid var(--edge); box-shadow: 3px 3px 0 var(--red); font-size: 12.5px; font-weight: 700; letter-spacing: .08em; }

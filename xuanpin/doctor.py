@@ -19,6 +19,7 @@ import httpx
 
 from .config import PROJECT_ROOT, Settings, load_settings
 from .guard import Access
+from .patrol import WatchlistError, load_watchlist, parse_at
 from .tools.pages import PageError, _fetch
 
 SITES = [  # (名字, 网址, 打不开时的提示)
@@ -118,6 +119,14 @@ def check_local(s: Settings) -> list[Check]:
     else:
         who = "只有本机能打开" if not access.public else "别人也能打开，需要访问口令"
         out.append(Check("ok", "对外开放", who + ("（设了访问口令）" if access.key and not access.public else "")))
+    try:
+        items, events, problems = load_watchlist(s.watchlist)
+        at = parse_at(s.patrol_at)
+        when = f"每天 {at[0]:02d}:{at[1]:02d} 自动跑" if at else "没开定时（XUANPIN_PATROL_AT=off），只能手动跑"
+        out.append(Check("warn" if problems else "ok", "时令巡检", f"清单 {len(items)} 个品、{len(events)} 个节日，{when}",
+                         "；".join(problems)))
+    except WatchlistError as exc:
+        out.append(Check("fail", "时令巡检", str(exc), "改 config/watchlist.json，格式见文件开头的说明。"))
     daily = f"每天最多 {s.daily_runs} 轮" if s.daily_runs else "每天不限次数"
     out.append(Check("ok", "成本上限", f"一轮最多 {s.max_steps} 步，同时最多 {s.max_running} 个调研，{daily}"))
     return out
