@@ -4,7 +4,7 @@
 遇到固定任务按剧本（Skills）执行，遇到开放问题自己规划；多个子 agent 并行调研，产出结构化品类卡，写入飞书多维表格「待确认」表，由选品同事审核。
 
 - 框架：Claude Agent SDK（Python），内置 Claude Code 运行框架
-- 模型：DeepSeek，通过官方 Anthropic 兼容端点 `https://api.deepseek.com/anthropic` 接入，WebSearch 由 DeepSeek 原生支持
+- 模型：DeepSeek，通过官方 Anthropic 兼容端点 `https://api.deepseek.com/anthropic` 接入，联网搜索由 DeepSeek 原生支持
 - 黑客松 Demo 项目，开发中
 
 ## 快速开始
@@ -12,23 +12,62 @@
 ```bash
 uv sync
 cp .env.example .env        # 填入 DEEPSEEK_API_KEY
+uv run python -m xuanpin.server
+```
+
+打开 http://127.0.0.1:8765 。左边「示例」里有两次真实调研，不填 API Key 也能看和回放。
+
+不开页面，直接在终端里跑：
+
+```bash
 uv run python -m xuanpin "调研一下丹东 99 草莓"
 ```
 
-终端会实时显示主 agent 加载了哪个剧本、派发了哪些子 agent、调用了哪些工具。
-品类卡保存在 `output/cards/`（JSON 和 Markdown），完整轨迹保存在 `output/traces/*.jsonl`，供之后的演示前端回放。
+品类卡保存在 `output/cards/`（JSON 和 Markdown），完整轨迹保存在 `output/traces/*.jsonl`，页面上的会话列表就是从这里读的。
+
+## 页面
+
+- **研究小队**：每位研究员一行，实时显示谁在搜索、谁在读网页、谁交了报告。点一段色条，右边会打开那一步；右上角可以收起。
+- **对话**：可以追问，可以中途停止；关掉服务再打开也能接着问。
+- **右栏**：品类卡、每位研究员的过程和报告、全部来源。
+- **回放**：跑完的每一轮都能按 5、10、30 倍速重看，拖红色滑块可以跳到任意时刻。
+
+## 数据从哪来
+
+没有对接任何平台的专用接口，也不登录任何账号。数据来自三条路：全网搜索（标题、链接、摘要）、直接打开公开网页读正文、天气接口。
+
+| 类别 | 主要来源 | 拿到什么 | 怎么拿到 |
+|---|---|---|---|
+| 官方 | 产地市县政府、农业农村局、农业农村部、国家知识产权局 | 核心产区、地标认证、面积产量、历史、开摘时间 | 读正文 |
+| 行情 | 新华·丹东草莓价格指数、农业农村部批发市场价（证券之星转载）、惠农网、FreshPlaza | 产地价、批发价、分级价、涨跌 | 读正文 |
+| 媒体 | 新浪、腾讯新闻、搜狐、澎湃、央广网、新华网、各地日报 | 上市进度、门店售价、打假新闻 | 读正文 |
+| 投诉和社区 | 黑猫投诉、消费保、识货、股吧、雪球 | 差评、缺斤少两、行业讨论 | 读正文 |
+| 社媒和电商 | 小红书、微信公众号、今日头条、抖音、什么值得买、京东评价、豆瓣 | 好评差评、口味关键词 | 多半只有搜索摘要，网页要登录或验证 |
+| 天气 | Open-Meteo | 产区未来 1～16 天的气温和降水 | 接口 |
+
+拿不到的：抖音、淘宝、拼多多的销量，盒马、山姆、叮咚 App 里的实时价格，公司内部的销售数据。
 
 ## 结构
 
 ```
 xuanpin/
-  config.py      DeepSeek 端点、模型、飞书配置（读 .env）
+  server.py      页面的服务端（HTTP 接口和实时推送）
+  sessions.py    会话：运行、追问、停止、读历史
+  agent.py       组装 ClaudeAgentOptions；命令行入口也在这里
   prompts.py     主 agent 系统提示词（业务背景和工作原则）
   subagents.py   4 个子 agent：产区地标、社媒口碑、行情、上新窗口
-  agent.py       组装 ClaudeAgentOptions，运行并打印过程、记录轨迹
+  recorder.py    把 SDK 消息记成轨迹
+  events.py      轨迹 → 前端事件，事件协议写在文件开头
+  sample.py      把一次调研存成示例
+  catalog.py     剧本和研究员的中文名
+  config.py      DeepSeek 端点、模型、飞书配置（读 .env）
   tools/         进程内 MCP 工具
+    pages.py     读网页
     weather.py   产区天气（Open-Meteo，免费）
     cards.py     品类卡 schema、保存、飞书字段映射
+web/             前端，原生 JS，不用构建，改完刷新就生效
+samples/         示例会话
+tests/           自动测试
 .claude/skills/  4 个剧本
   new-product-research   新品调研 → 品类卡
   season-window-patrol   时令窗口巡检（上市、下市、返场）
@@ -36,12 +75,34 @@ xuanpin/
   market-watch           行情监测
 ```
 
+## 测试和示例
+
+```bash
+uv run pytest
+```
+
+测试不联网，也不花 token。
+
+把跑得好的一次调研存成示例（会话 id 在页面网址 `#` 后面）：
+
+```bash
+uv run python -m xuanpin.sample trace_20261217_012246 yunnan-blueberry
+```
+
+它会去掉本机路径和会话编号，别人网页的正文只留开头一小段；还有残留就不保存。
+
+## 演示前检查
+
+- **网络**：代理如果全局走国外出口，浙江、宁波等地的政府网站会打不开。演示前把代理切到规则模式，或者先关掉。
+- **备份**：现场断网时，打开示例点「回放」。
+
 ## 隔离与安全
 
 - `CLAUDE_CONFIG_DIR` 指向项目内的 `.agent-home/`，不读取开发者本机的 `~/.claude`（设置、登录态、全局记忆）。
 - `setting_sources=["project"]`，只加载本项目的剧本。
-- `permission_mode="dontAsk"`，只放行 WebSearch、子 agent 和本项目的 4 个 MCP 工具，没有 Bash 和写文件权限。
-- 读网页用自己的 `read_page`（`xuanpin/tools/pages.py`），不用内置的 WebFetch：后者强制 https、只认 UTF-8、连不上要等 30 秒，很多地方政府和批发市场的网站读不了。
+- `permission_mode="dontAsk"`，只放行搜索、子 agent 和本项目的 4 个 MCP 工具，没有 Bash 和写文件权限。
+- 服务端只监听 127.0.0.1。接口没有鉴权，而新建会话会花 API 的钱，不要直接开放到公网。
+- 读网页用自己的 `read_page`，不用内置的 WebFetch：后者强制 https、只认 UTF-8、连不上要等 30 秒，很多地方政府和批发市场的网站读不了。它会拒绝本机和内网的网址。
 - API Key 无效时 6 秒内退出，不会等 CLI 重试十次。
 
 ## 飞书多维表格（可选）
