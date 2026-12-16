@@ -6,4 +6,6 @@ dependencies = [
     "claude-agent-sdk>=0.2.195",
     "httpx>=0.29.0",
     "python-dotenv>=1.2.4",
+    "starlette>=1.0",
+    "uvicorn>=0.40",
 ]

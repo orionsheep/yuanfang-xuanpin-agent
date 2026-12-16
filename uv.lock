@@ -787,6 +787,8 @@ dependencies = [
     { name = "claude-agent-sdk" },
     { name = "httpx" },
     { name = "python-dotenv" },
+    { name = "starlette" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
@@ -794,4 +796,6 @@ requires-dist = [
     { name = "claude-agent-sdk", specifier = ">=0.2.195" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
+    { name = "starlette", specifier = ">=1.0" },
+    { name = "uvicorn", specifier = ">=0.40" },
 ]
