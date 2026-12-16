@@ -48,7 +48,8 @@ SUBAGENTS: dict[str, AgentDefinition] = {
             "你负责判断指定品种的商品窗口。\n"
             "1) 查常规上市期、盛产期、下市期（按月份）；2) 搜今年产区的「开园」「开摘」「上市」资讯，"
             "以地方政府和融媒体为准；3) 查盒马、山姆、叮咚买菜、Ole' 等高端渠道是否已上新；"
-            "4) 用 get_weather_outlook 工具查产区未来天气（place 写地级市、province 写省份），判断窗口会提前、推迟还是缩短。\n"
+            "4) 用 get_weather_outlook 工具查产区未来天气：place_pinyin 写产区拼音（如 Dandong）、province 写省份，"
+            "县级查不到就改用所属地级市，或者直接给经纬度；据此判断窗口会提前、推迟还是缩短。\n"
             "输出窗口判断，每条附来源 URL 和日期。"
         ),
         tools=WEB + [TOOL_NAMES["weather"]],

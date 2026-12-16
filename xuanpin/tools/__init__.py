@@ -33,28 +33,33 @@ def _text(payload: Any, error: bool = False) -> dict[str, Any]:
 @tool(
     "get_weather_outlook",
     "查产区未来几天的天气（逐日最高温、最低温、降水量），用来判断上市窗口会提前、推迟还是缩短。"
-    "place 用地级市名（县级地名常查不到，如东港写丹东），province 必填（如 辽宁）；也可以直接给经纬度。",
+    "定位方式二选一：1) place_pinyin 写产区的拼音或英文名（如 Dandong），province 写省份（如 辽宁）；"
+    "县级地名查不到时改用所属地级市的拼音。2) 直接给 latitude 和 longitude。place 是中文地名，只用于展示。",
     {
         "type": "object",
         "properties": {
-            "place": {"type": "string", "description": "产区所属地级市，如 丹东"},
+            "place": {"type": "string", "description": "产区中文名，如 丹东"},
+            "place_pinyin": {"type": "string", "description": "产区拼音或英文名，如 Dandong"},
             "province": {"type": "string", "description": "省份，如 辽宁"},
             "days": {"type": "integer", "description": "预报天数，1-16，默认 10"},
-            "latitude": {"type": "number"},
-            "longitude": {"type": "number"},
+            "latitude": {"type": "number", "description": "纬度（和 longitude 一起给）"},
+            "longitude": {"type": "number", "description": "经度"},
         },
-        "required": ["place", "province"],
     },
 )
 async def get_weather_outlook(args: dict[str, Any]) -> dict[str, Any]:
     try:
         result = await weather_outlook(
-            args["place"], args.get("province", ""), args.get("days", 10),
-            args.get("latitude"), args.get("longitude"),
+            place=args.get("place") or "",
+            province=args.get("province") or "",
+            days=args.get("days") or 10,
+            latitude=args.get("latitude"),
+            longitude=args.get("longitude"),
+            place_pinyin=args.get("place_pinyin") or "",
         )
-    except Exception as exc:  # 网络错误等
-        return _text(f"天气查询失败：{exc}", error=True)
-    return _text(result, error="error" in result)
+    except Exception as exc:  # 兜底：把异常类型也写出来，空消息的异常才看得懂
+        return _text(f"天气查询失败：{type(exc).__name__} {exc}", error=True)
+    return _text(result.get("error") or result, error="error" in result)
 
 
 @tool(
