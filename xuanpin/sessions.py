@@ -63,6 +63,39 @@ class Usage:
         tmp.replace(self.path)
 
 
+TITLE_MAX = 60
+
+
+class Titles:
+    """改过名的会话：id → 名字，写在 output/titles.json。没改过的用第一个问题当名字。"""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.names = {str(k): str(v) for k, v in saved.items()} if isinstance(saved, dict) else {}
+        except (OSError, ValueError):
+            self.names = {}
+
+    def set(self, sid: str, title: str) -> None:
+        title = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", title)).strip()[:TITLE_MAX]
+        if title:
+            self.names[sid] = title
+        else:
+            self.names.pop(sid, None)      # 清空就恢复成第一个问题
+        self._save()
+
+    def drop(self, sid: str) -> None:
+        if self.names.pop(sid, None) is not None:
+            self._save()
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.names, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(self.path)
+
+
 class SessionError(Exception):
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
@@ -216,6 +249,8 @@ class SessionManager:
         self.live: dict[str, LiveSession] = {}
         self._cache: dict[str, tuple[tuple[int, int], list[dict[str, Any]]]] = {}
         self.usage = Usage(settings.output_dir / "usage.json")
+        self.titles = Titles(settings.output_dir / "titles.json")
+        self.trash_dir = settings.output_dir / "trash"
 
     # ----- 读 -----
 
@@ -252,7 +287,9 @@ class SessionManager:
             summary["status"] = "interrupted"   # 服务重启等原因，这一轮没有跑完
         sdk_session = summary.pop("sdk_session", None)
         can_continue = live.state == "idle" if live else bool(sdk_session) and not sample
-        return {**summary, "id": sid, "sample": sample, "live": bool(live),
+        renamed = self.titles.names.get(sid) if not sample else None
+        return {**summary, **({"title": renamed} if renamed else {}), "renamed": bool(renamed),
+                "id": sid, "sample": sample, "live": bool(live),
                 "state": live.state if live else "closed", "can_continue": can_continue}
 
     def list(self) -> list[dict[str, Any]]:
@@ -268,6 +305,35 @@ class SessionManager:
         return {**self._summary(sid, path, sample), "events": self._events(sid, path)}
 
     # ----- 写 -----
+
+    def _own(self, sid: str) -> Path:
+        """自己的会话（不是示例）才能改名、删除。"""
+        found = self._files().get(sid)
+        if not found:
+            raise SessionError(404, "找不到这个会话。")
+        path, sample = found
+        if sample:
+            raise SessionError(409, "示例会话不能改名或删除。")
+        return path
+
+    def rename(self, sid: str, title: str) -> None:
+        self._own(sid)
+        self.titles.set(sid, title)
+
+    async def delete(self, sid: str) -> None:
+        """移到 output/trash/，不真删：放回 output/traces/ 就找回来了。"""
+        path = self._own(sid)
+        live = self.live.get(sid)
+        if live:
+            if live.state in ("starting", "running"):
+                raise SessionError(409, "这个会话还在跑，先停下再删除。")
+            if live.task:      # 一轮结束后留着等追问的进程，先关掉
+                live.task.cancel()
+                await asyncio.gather(live.task, return_exceptions=True)
+        self.trash_dir.mkdir(parents=True, exist_ok=True)
+        path.replace(self.trash_dir / path.name)
+        self.titles.drop(sid)
+        self._cache.pop(sid, None)
 
     def limits(self) -> dict[str, int]:
         return {"today_runs": self.usage.count(), "daily_runs": self.settings.daily_runs,

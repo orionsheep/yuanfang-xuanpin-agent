@@ -117,3 +117,44 @@ def test_step_cap_stops_the_turn(tmp_path):
 
     types, notice = _asyncio.run(go())
     assert "stopping" in types and notice and "XUANPIN_MAX_STEPS" in notice[0]["text"]
+
+
+# ----- 改名、删除 -----
+
+def _one_session(tmp_path):
+    traces = tmp_path / "traces"
+    traces.mkdir(parents=True)
+    path = traces / "20261217-090000-abc.jsonl"
+    path.write_text(json.dumps({"t": "2026-12-17T09:00:00", "kind": "prompt", "text": "调研一下丹东 99 草莓"}, ensure_ascii=False) + "\n", encoding="utf-8")
+    return _Manager(_settings(tmp_path)), path.stem
+
+
+def test_rename_and_reset(tmp_path):
+    m, sid = _one_session(tmp_path)
+    m.rename(sid, "  丹东\n草莓  第二轮 ")
+    row = m.list()[0] if not m.list()[0]["sample"] else next(r for r in m.list() if r["id"] == sid)
+    assert row["title"] == "丹东 草莓 第二轮" and row["renamed"]
+    assert _Manager(_settings(tmp_path)).titles.names[sid] == "丹东 草莓 第二轮"    # 重启还在
+    m.rename(sid, "")
+    row = next(r for r in m.list() if r["id"] == sid)
+    assert row["title"] == "调研一下丹东 99 草莓" and not row["renamed"]
+
+
+def test_delete_moves_to_trash(tmp_path):
+    m, sid = _one_session(tmp_path)
+    _asyncio.run(m.delete(sid))
+    assert not (tmp_path / "traces" / f"{sid}.jsonl").exists()
+    assert (tmp_path / "trash" / f"{sid}.jsonl").exists()
+    assert all(r["id"] != sid for r in m.list())
+
+
+def test_samples_are_read_only(tmp_path):
+    m = _Manager(_settings(tmp_path))
+    sample = next(r["id"] for r in m.list() if r["sample"])
+    with pytest.raises(_SessionError):
+        m.rename(sample, "x")
+    with pytest.raises(_SessionError):
+        _asyncio.run(m.delete(sample))
+    with pytest.raises(_SessionError) as err:
+        m.rename("no-such-session", "x")
+    assert err.value.status == 404

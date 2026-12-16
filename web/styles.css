@@ -122,6 +122,12 @@ b, strong { font-weight: 700; }
 .brand img { display: block; }
 .brand-name { padding-left: 14px; border-left: 1px solid rgb(255 255 255 / 35%); font-size: 17px; font-weight: 900; line-height: 22px; letter-spacing: .03em; }
 .top-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(255 255 255 / 76%); }
+.top-title .rename { width: min(420px, 100%); height: 32px; padding: 0 8px; border: 2px solid #fff; background: rgb(255 255 255 / 10%); color: #fff; font: inherit; }
+.top-actions { display: flex; gap: 6px; flex: none; }
+.top-act { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px; border: 1.5px solid rgb(255 255 255 / 35%); color: rgb(255 255 255 / 85%); font-size: 13px; font-weight: 600; }
+.top-act:hover { border-color: #fff; color: #fff; }
+.top-act.danger { background: var(--red); border-color: var(--red); color: #fff; }
+.top-act .icon { width: 15px; height: 15px; }
 .top-title:not(:empty)::before { content: "/"; margin-right: 12px; color: rgb(255 255 255 / 35%); }
 .top-status { flex: none; }
 .icon-btn { display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid transparent; color: #fff; flex: none; }
@@ -528,6 +534,8 @@ button.act:hover { background: var(--pale); }
   .inspector { margin: 12px 16px 18px 10px; }
   .app[data-pane="stage"] .inspector, .app[data-pane="inspector"] .stage { display: none; }
   .top { gap: 10px; padding: 0 12px; }
+  .top-act span { display: none; }
+  .top-act { padding: 0 7px; }
   .brand-name { display: none; }
   .squad { padding: 10px 10px 8px; max-height: 46vh; }
   .squad-sum, .legend, .lane-steps { display: none; }

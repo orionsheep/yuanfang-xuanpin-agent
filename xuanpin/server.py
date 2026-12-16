@@ -7,6 +7,8 @@
     GET  /api/sessions/{id}/stream      SSE：从第 from 条事件开始推送，会话运行期间一直保持
     POST /api/sessions/{id}/messages    {prompt} 追问
     POST /api/sessions/{id}/stop        停止当前这一轮
+    POST /api/sessions/{id}/rename      {title} 改名（空字符串恢复成第一个问题）
+    POST /api/sessions/{id}/delete      删除：移到 output/trash/，可以找回
     POST /api/login                     {key} 输访问口令（设了 XUANPIN_ACCESS_KEY 时）
     GET  /                              前端页面（web/ 目录）
 
@@ -122,6 +124,24 @@ async def messages(request: Request) -> JSONResponse:
     return JSONResponse({"ok": True}, status_code=202)
 
 
+async def rename(request: Request) -> JSONResponse:
+    try:
+        body = await _body(request)
+        _manager(request).rename(request.path_params["sid"], str(body.get("title") or ""))
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+    return JSONResponse({"ok": True})
+
+
+async def delete(request: Request) -> JSONResponse:
+    try:
+        await _body(request)
+        await _manager(request).delete(request.path_params["sid"])
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+    return JSONResponse({"ok": True})
+
+
 async def stop(request: Request) -> JSONResponse:
     try:
         _same_site(request)
@@ -219,6 +239,8 @@ ROUTES = [
     Route("/api/sessions/{sid}/stream", stream),
     Route("/api/sessions/{sid}/messages", messages, methods=["POST"]),
     Route("/api/sessions/{sid}/stop", stop, methods=["POST"]),
+    Route("/api/sessions/{sid}/rename", rename, methods=["POST"]),
+    Route("/api/sessions/{sid}/delete", delete, methods=["POST"]),
     Mount("/", _Static(directory=WEB_DIR, html=True, check_dir=False)),
 ]
 app = create_app()

@@ -123,10 +123,78 @@ function drawUsage() {
 
 // ---------- 顶栏 ----------
 
+/** 改名、删除只给自己的会话，而且不在跑、不在回放的时候。 */
+const editable = () => Boolean(cur.id && cur.summary && !cur.summary.sample && !isRunning() && !cur.replay);
+
+async function saveTitle(text) {
+  if (!ui.renaming) return;
+  ui.renaming = false;
+  const id = cur.id;
+  await guard(async () => {
+    await api(`/api/sessions/${encodeURIComponent(id)}/rename`, { title: text });
+    await refreshSessions();
+  });
+}
+
+let deleteTimer = 0;
+async function removeSession() {
+  if (!ui.confirmDelete) {          // 第一下只变成「确认删除」，4 秒内再点才删
+    ui.confirmDelete = true;
+    clearTimeout(deleteTimer);
+    deleteTimer = setTimeout(() => { ui.confirmDelete = false; invalidate(); }, 4000);
+    invalidate();
+    return;
+  }
+  clearTimeout(deleteTimer);
+  ui.confirmDelete = false;
+  const id = cur.id;
+  await guard(async () => {
+    await api(`/api/sessions/${encodeURIComponent(id)}/delete`, {});
+    await refreshSessions();
+    const next = ui.sessions.find((row) => !row.sample && row.id !== id);
+    await go(next ? next.id : null);
+  });
+}
+
+function drawTitle(title) {
+  const box = $('top-title');
+  if (!ui.renaming || !editable()) {
+    ui.renaming = false;
+    setText(box, title);
+    return;
+  }
+  if (box.querySelector('input')) return;
+  const field = h('input', { class: 'rename', value: title, maxlength: '60', 'aria-label': '会话名称（清空就恢复成第一个问题）' });
+  field.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); saveTitle(field.value); }
+    if (e.key === 'Escape') { e.stopPropagation(); ui.renaming = false; invalidate(); }
+  });
+  field.addEventListener('blur', () => saveTitle(field.value));
+  box.replaceChildren(field);
+  field.focus();
+  field.select();
+}
+
+function drawActions() {
+  const box = $('top-actions');
+  const can = editable() && !ui.renaming;
+  const key = can ? String(ui.confirmDelete) : '';
+  if (box._key === key) return;
+  box._key = key;
+  box.replaceChildren(...(can ? [
+    h('button', { class: 'top-act', type: 'button', title: '改名', onclick: () => { ui.renaming = true; invalidate(); } },
+      icon('edit', 15), h('span', null, '改名')),
+    h('button', { class: `top-act${ui.confirmDelete ? ' danger' : ''}`, type: 'button', title: '删除：移到 output/trash，可以找回', onclick: removeSession },
+      icon('trash', 15), h('span', null, ui.confirmDelete ? '确认删除' : '删除')),
+  ] : []));
+}
+
 function drawTop() {
   const first = cur.full.turns[0];
-  const title = first ? first.prompt : cur.pending || (cur.id === null ? '新调研' : '');
-  setText($('top-title'), title);
+  const asked = first ? first.prompt : cur.pending || (cur.id === null ? '新调研' : '');
+  const title = cur.summary && cur.summary.renamed ? cur.summary.title : asked;
+  drawTitle(title);
+  drawActions();
   document.title = title && cur.id ? `${title}｜选品研究台` : '选品研究台';
   let status = null;
   if (cur.offline) status = pill('interrupted', '连接断开，正在重连');
