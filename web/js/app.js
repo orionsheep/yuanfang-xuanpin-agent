@@ -7,7 +7,7 @@ import { pill, statusIcon, turnLabel } from './labels.js';
 import { api, ask, closeSession, cur, exitReplay, focusTurn, isRunning, openSession, pause, play, refreshSessions, stopTurn } from './session.js';
 import { createSquad } from './squad.js';
 import { createTalk } from './talk.js';
-import { actions, invalidate, onDraw, ui } from './ui.js';
+import { actions, invalidate, onDraw, prefs, ui } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -46,6 +46,11 @@ Object.assign(actions, {
     else { play(); talk.pin(); }
   },
   setSpeed(n) { cur.speed = n; invalidate(); },
+  toggleSquad() {
+    ui.squadFolded = !ui.squadFolded;
+    prefs.set('squad', ui.squadFolded ? 'folded' : 'open');
+    invalidate();
+  },
   fillPrompt(text) { input.value = text; grow(); input.focus(); invalidate(); },
 });
 
@@ -223,7 +228,7 @@ $('theme').append(icon('theme', 18));
 $('theme').addEventListener('click', () => {
   const root = document.documentElement;
   root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-  try { localStorage.setItem('xuanpin-theme', root.dataset.theme); } catch { /* 隐私模式下不记 */ }
+  prefs.set('theme', root.dataset.theme);
 });
 
 window.addEventListener('keydown', (e) => {

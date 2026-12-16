@@ -30,6 +30,7 @@ AGENT_INFO: dict[str, dict[str, str]] = {
     "sentiment-analyst": {"label": "社媒口碑分析员", "short": "口碑舆情"},
     "market-watcher": {"label": "行情监测员", "short": "批发行情"},
     "window-scout": {"label": "上新与窗口巡检员", "short": "上市窗口"},
+    "general-purpose": {"label": "临时助手", "short": "临时助手"},   # 内置角色，已停用，只在旧会话里有
 }
 
 MAIN_AGENT_LABEL = "主研究员"

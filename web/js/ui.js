@@ -1,6 +1,12 @@
 // 界面状态（选中了谁、开着哪个标签）和重画调度。视图只读 ui、只调 actions，互相不依赖。
 // 值为 null 的选择项表示「自动」：跟着调研进展走，用户点过之后才固定下来。
 
+/** 记在浏览器里的偏好。隐私模式下读写会报错，当作没记过。 */
+export const prefs = {
+  get(key) { try { return localStorage.getItem(`xuanpin-${key}`); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(`xuanpin-${key}`, value); } catch { /* 不记 */ } },
+};
+
 export const ui = {
   meta: null,             // /api/meta
   sessions: [],           // 会话列表
@@ -13,6 +19,7 @@ export const ui = {
   open: new Set(),        // 展开的思考、步骤
   pane: 'stage',          // 窄屏只显示一栏：stage / inspector
   rail: false,            // 窄屏时会话列表抽屉是否打开
+  squadFolded: prefs.get('squad') === 'folded',   // 研究小队收起来了，只留一行标题
   error: '',              // 顶部的错误条
 };
 

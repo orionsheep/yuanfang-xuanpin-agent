@@ -61,6 +61,7 @@ export function createSquad(root) {
   const speeds = h('div', { class: 'speeds', role: 'group', 'aria-label': '回放速度' },
     SPEEDS.map((n) => h('button', { type: 'button', dataset: { speed: n }, onclick: () => actions.setSpeed(n) }, `${n}×`)));
   const time = h('span', { class: 'time' });
+  const foldBtn = h('button', { class: 'squad-fold', type: 'button', 'aria-controls': 'squad-body', onclick: () => actions.toggleSquad() });
   const knob = h('i', { class: 'knob' });
   const ticks = h('div', { class: 'ticks' });
   const axis = h('div', { class: 'axis-track' }, ticks, knob);
@@ -72,9 +73,9 @@ export function createSquad(root) {
   const legend = h('div', { class: 'legend' },
     [['search', '搜索'], ['fetch', '读网页'], ['tool', '其他工具'], ['failed', '失败'], ['waiting', '主研究员在等'], ['skill', '加载剧本'], ['spawn', '派发'], ['save_card', '存品类卡']]
       .map(([cls, text]) => h('span', { class: cls }, h('i'), text)));
-  root.append(
-    h('div', { class: 'squad-head' }, h('h2', null, '研究小队'), rounds, sum, h('div', { class: 'transport' }, exitBtn, playBtn, speeds, time)),
-    h('div', { class: 'roll' }, roll), legend);
+  const body = h('div', { class: 'squad-body', id: 'squad-body' }, h('div', { class: 'roll' }, roll), legend);
+  root.append(h('div', { class: 'squad-head' }, h('h2', null, '研究小队'), rounds, sum,
+    h('div', { class: 'transport' }, exitBtn, speeds, time, playBtn, foldBtn)), body);
 
   let shown = { turn: null, domain: 0 };
 
@@ -224,6 +225,7 @@ export function createSquad(root) {
         const b = prev || h('button', { type: 'button', onclick: () => actions.showTurn(t.n) }, `第 ${t.n} 轮`);
         b.setAttribute('aria-pressed', Boolean(turn && t.n === turn.n));
         b.disabled = Boolean(replay);
+        b.hidden = Boolean(replay) && !(turn && t.n === turn.n);   // 回放时按钮多，只留正在放的这一轮
         return b;
       },
     });
@@ -239,8 +241,19 @@ export function createSquad(root) {
         : `${agents.length} 位研究员，检索 ${steps.length} 次，最多 ${peakParallel(steps)} 路并行`);
     }
 
-    playBtn.hidden = speeds.hidden = !canReplay;
-    exitBtn.hidden = !replay;
+    const folded = ui.squadFolded;
+    root.classList.toggle('folded', folded);
+    root.classList.toggle('replaying', Boolean(replay));
+    body.hidden = folded;
+    if (foldBtn.dataset.folded !== String(folded)) {
+      foldBtn.dataset.folded = folded;
+      foldBtn.setAttribute('aria-expanded', String(!folded));
+      foldBtn.replaceChildren(folded ? '展开' : '收起', icon('chevron', 12));
+      roll.style.removeProperty('--d');   // 收着的时候量不到宽度，展开后重画刻度
+    }
+
+    playBtn.hidden = !canReplay;
+    speeds.hidden = exitBtn.hidden = !replay;   // 速度只在回放时有用，平时把地方让给说明文字
     const mode = replay ? (replay.playing ? 'pause' : 'play') : 'replay';
     if (playBtn.dataset.mode !== mode) {
       playBtn.dataset.mode = mode;
