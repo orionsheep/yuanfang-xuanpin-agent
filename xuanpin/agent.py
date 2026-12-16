@@ -27,6 +27,9 @@ from .tools import TOOL_NAMES, build_tool_server
 
 SKILLS = ["new-product-research", "season-window-patrol", "sentiment-analysis", "market-watch"]
 BUILTIN_TOOLS = ["WebSearch", "WebFetch", "Agent"]
+# 可用的内置工具全集。Skill 必须在这里，否则模型只能看到剧本名字、读不到剧本内容；
+# 哪些剧本能加载由 skills=SKILLS 控制（SDK 会自动放行 Skill(剧本名)）。
+AVAILABLE_TOOLS = BUILTIN_TOOLS + ["Skill"]
 # 派发子 agent 的工具：新版叫 Agent，当前内置 CLI 里叫 Task，两个名字都认
 SUBAGENT_TOOL_NAMES = {"Agent", "Task"}
 
@@ -45,7 +48,7 @@ def build_options(settings: Settings, stderr=None) -> ClaudeAgentOptions:
         # 只加载项目内的 .claude（剧本 Skills），不读用户自己的全局设置
         setting_sources=["project"],
         skills=SKILLS,
-        tools=BUILTIN_TOOLS,
+        tools=AVAILABLE_TOOLS,
         mcp_servers={"xuanpin": build_tool_server()},
         strict_mcp_config=True,
         allowed_tools=BUILTIN_TOOLS + ["Task"] + list(TOOL_NAMES.values()),
