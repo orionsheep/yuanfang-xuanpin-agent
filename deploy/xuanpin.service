@@ -1,0 +1,22 @@
+# 选品研究台的 systemd 服务（Linux 服务器）。
+#   sudo cp deploy/xuanpin.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now xuanpin
+#   journalctl -u xuanpin -f        看日志
+# 把 /opt/xuanpin 换成代码所在目录、User 换成运行服务的账号；.env 放在代码目录里。
+[Unit]
+Description=选品研究台（永联实业新零售）
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=xuanpin
+WorkingDirectory=/opt/xuanpin
+ExecStart=/usr/local/bin/uv run --frozen python -m xuanpin.server
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

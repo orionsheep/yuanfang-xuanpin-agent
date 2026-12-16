@@ -93,8 +93,34 @@ uv run python -m xuanpin.sample trace_20261217_012246 yunnan-blueberry
 
 ## 演示前检查
 
-- **网络**：代理如果全局走国外出口，浙江、宁波等地的政府网站会打不开。演示前把代理切到规则模式，或者先关掉。
+```bash
+uv run python -m xuanpin.doctor     # 不花钱，一分钟内跑完：模型 Key、网络和代理、天气接口、飞书、端口、离线示例
+uv run python -m xuanpin.smoke      # 真跑一轮很短的调研（约 2 万 token、十几秒），确认从模型到工具整条链路是通的
+```
+
+- **网络**：代理如果全局走国外出口，浙江、宁波等地的政府网站会打不开（doctor 会报出来）。演示前把代理切到规则模式，或者先关掉。
 - **备份**：现场断网时，打开示例点「回放」。
+
+## 成本上限
+
+照 AgentLand 的步数上限和模型积分，在 `.env` 里调：
+
+| 设置 | 默认 | 作用 |
+|---|---|---|
+| `XUANPIN_MAX_STEPS` | 300 | 一轮最多走几步，主 agent 和研究员的每次搜索、读网页、派人都算一步。超了先停下并说明，说「继续」接着做 |
+| `XUANPIN_MAX_RUNNING` | 2 | 同时最多几个调研在跑 |
+| `XUANPIN_DAILY_RUNS` | 0（不限） | 每天最多开始几轮（新调研和追问都算），次数记在 `output/usage.json` |
+| `XUANPIN_MAX_BUDGET_USD` | 不限 | 单次调研的预算，按 Claude 价格估算，对 DeepSeek 只是个粗略的上限 |
+| `XUANPIN_BASE_URL`、`XUANPIN_API_KEY` | DeepSeek | DeepSeek 出问题时换成别家的 Anthropic 兼容端点 |
+
+## 部署到服务器（可选）
+
+默认只有本机能打开。要给评委或同事用手机打开：
+
+- **同一个局域网**：`.env` 里设 `XUANPIN_HOST=0.0.0.0` 和 `XUANPIN_ACCESS_KEY`，手机打开 `http://电脑的IP:8765`，输一次口令。
+- **服务器加域名**：照 `deploy/nginx-xuanpin.conf` 配 nginx（SSE 不能缓冲），照 `deploy/xuanpin.service` 配 systemd；
+  `.env` 里 `XUANPIN_HOST` 保持 127.0.0.1，把域名写进 `XUANPIN_ALLOWED_HOSTS`，设 `XUANPIN_ACCESS_KEY`。
+- 没设口令就允许别人访问时，服务不启动：新建调研要花 API 的钱。
 
 ## 隔离与安全
 
