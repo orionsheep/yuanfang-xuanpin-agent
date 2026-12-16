@@ -2,7 +2,7 @@
 
 import { scoreTile } from './card.js';
 import { h, icon, reconcile } from './dom.js';
-import { compact, duration, splitVariety } from './format.js';
+import { compact, duration, sizeLabel, splitVariety } from './format.js';
 import { TOOL_VERB, agentLabel, statusText, stepTitle, turnLabel } from './labels.js';
 import { markdown } from './markdown.js';
 import { agentStatus, cur, isRunning, turnStatus } from './session.js';
@@ -22,7 +22,8 @@ function fold(id, title, body) {
 const agentTime = (a) => (a.endTs === null ? '' : `，用时 ${duration(a.endTs - a.ts)}`);
 
 const RENDER = {
-  user: (item) => h('div', { class: 'you' }, item.text),
+  user: (item) => h('div', { class: 'you' }, item.text, item.files && item.files.length > 0
+    && h('div', { class: 'you-files' }, item.files.map((f) => h('span', { class: 'chip' }, icon('fetch', 13), h('span', null, f.name), h('small', null, sizeLabel(f.bytes || 0)))))),
   thinking: (item) => fold(item.id, `思考过程，${compact(item.text.length)} 字`, item.text),
   text: (item) => h('div', { class: 'say' }, markdown(item.text)),
   skill: (item) => h('div', { class: 'act' }, icon('skill'), h('span', null, '按剧本 ', h('b', null, item.label), ' 开展工作')),

@@ -1,7 +1,7 @@
 // 入口：启动、路由（#会话id / #new）、会话列表、顶栏、输入框，把各个视图接起来。
 
 import { h, icon, reconcile, setText } from './dom.js';
-import { dateLabel, duration } from './format.js';
+import { dateLabel, duration, sizeLabel } from './format.js';
 import { createInspector, currentAgent } from './inspector.js';
 import { pill, statusIcon, turnLabel } from './labels.js';
 import { api, ask, closeSession, cur, exitReplay, focusTurn, isRunning, openSession, pause, play, refreshSessions, stopTurn } from './session.js';
@@ -246,8 +246,44 @@ function mode() {
   return { button: '发送', icon: 'send', off: sending || !input.value.trim(), hint: cur.id === null ? '想调研哪个品类、哪段时间？例如：调研一下丹东 99 草莓' : '接着追问，或者让它换个角度再查' };
 }
 
+// ---------- 附件 ----------
+
+const ALLOWED = ['.csv', '.tsv', '.xlsx', '.txt', '.md', '.json', '.pdf'];
+const MAX_FILES = 5;
+const MAX_BYTES = 10e6;
+
+function addFiles(list) {
+  for (const f of list) {
+    const ext = f.name.includes('.') ? f.name.slice(f.name.lastIndexOf('.')).toLowerCase() : '';
+    if (!ALLOWED.includes(ext)) ui.error = `${f.name}：只收 CSV、Excel（.xlsx）、PDF 和文本文件。Word 请另存为 PDF，老版 Excel 请另存为 .xlsx。`;
+    else if (f.size > MAX_BYTES) ui.error = `${f.name} 超过 10 MB。`;
+    else if (ui.files.length >= MAX_FILES) ui.error = `一次最多传 ${MAX_FILES} 个文件。`;
+    else if (!ui.files.some((x) => x.name === f.name)) ui.files.push(f);
+  }
+  invalidate();
+}
+
+function drawChips() {
+  const box = $('chips');
+  box.hidden = ui.files.length === 0;
+  const key = ui.files.map((f) => f.name).join('|');
+  if (box._key === key) return;
+  box._key = key;
+  box.replaceChildren(...ui.files.map((f) => h('span', { class: 'chip' }, icon('fetch', 13), h('span', null, f.name), h('small', null, sizeLabel(f.size)),
+    h('button', { type: 'button', 'aria-label': `去掉 ${f.name}`, onclick: () => { ui.files = ui.files.filter((x) => x !== f); invalidate(); } }, icon('cross', 12)))));
+}
+
+const toBase64 = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result).split(',', 2)[1] || '');
+  reader.onerror = () => reject(new Error(`${file.name} 读不出来。`));
+  reader.readAsDataURL(file);
+});
+
 function drawComposer() {
   const m = mode();
+  drawChips();
+  $('attach').disabled = Boolean(m.locked || m.halt);
   input.disabled = Boolean(m.locked);
   input.placeholder = m.hint;
   send.disabled = Boolean(m.off);
@@ -265,7 +301,9 @@ async function submit() {
   invalidate();
   await guard(async () => {
     const fresh = cur.id === null;
-    const id = await ask(text);
+    const files = await Promise.all(ui.files.map(async (f) => ({ name: f.name, base64: await toBase64(f) })));
+    const id = await ask(text, files);
+    ui.files = [];
     input.value = '';
     grow();
     talk.pin();
@@ -292,6 +330,17 @@ input.addEventListener('keydown', (e) => {
 });
 
 // ---------- 其他按钮和快捷键 ----------
+
+const picker = $('files');
+$('attach').append(icon('clip', 17));
+$('attach').addEventListener('click', () => picker.click());
+picker.addEventListener('change', () => { addFiles([...picker.files]); picker.value = ''; });
+$('composer').addEventListener('dragover', (e) => { if (!$('attach').disabled) e.preventDefault(); });
+$('composer').addEventListener('drop', (e) => {
+  if ($('attach').disabled || !e.dataTransfer.files.length) return;
+  e.preventDefault();
+  addFiles([...e.dataTransfer.files]);
+});
 
 $('new-session').prepend(icon('plus'));
 $('new-session').addEventListener('click', () => go(null));

@@ -47,6 +47,9 @@
         </div>
         <button class="to-latest" id="to-latest" type="button" hidden>回到最新</button>
         <form class="composer" id="composer">
+          <div class="chips" id="chips" hidden></div>
+          <button class="attach" id="attach" type="button" aria-label="上传内部数据" title="上传内部数据：销售表、报价单、商品清单（CSV、Excel、PDF、文本，单个 10 MB 以内）"></button>
+          <input id="files" type="file" multiple hidden accept=".csv,.tsv,.xlsx,.txt,.md,.json,.pdf">
           <label class="sr-only" for="prompt">你的问题</label>
           <textarea id="prompt" name="prompt" rows="1" maxlength="4000"></textarea>
           <button class="send" id="send" type="submit"></button>

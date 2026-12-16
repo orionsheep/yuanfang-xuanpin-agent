@@ -12,6 +12,8 @@ export const duration = (ms) => {
   return `${Math.floor(sec / 60)} 分${rest ? ` ${rest} 秒` : ''}`;
 };
 
+export const sizeLabel = (bytes) => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
+
 export const compact = (n) => {
   if (!n) return '0';
   if (n < 10000) return n.toLocaleString('zh-CN');

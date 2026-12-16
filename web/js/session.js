@@ -118,11 +118,13 @@ function connect() {
 // ---------- 提问、停止 ----------
 
 /** 返回会话 id（新建时是新的）。 */
-export async function ask(prompt) {
-  if (cur.id === null) return (await api('/api/sessions', { prompt })).id;
+/** files：[{name, base64}]，随问题一起上传的附件。 */
+export async function ask(prompt, files = []) {
+  const body = files.length ? { prompt, files } : { prompt };
+  if (cur.id === null) return (await api('/api/sessions', body)).id;
   if (cur.replay) exitReplay();
   const id = cur.id;
-  await api(`/api/sessions/${id}/messages`, { prompt });
+  await api(`/api/sessions/${id}/messages`, body);
   if (cur.id === id) {
     cur.pending = prompt;
     cur.summary = { ...cur.summary, live: true, state: 'running' };

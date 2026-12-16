@@ -3,7 +3,7 @@
 这里不依赖 SDK，是一个只看记录的状态机：实时推送时一条条喂，事后回放时把整个文件喂一遍，
 得到的事件完全一样。事件就是前端的全部输入，每条都带 seq（从 1 开始的序号）、ts（毫秒时间戳）和 type：
 
-    turn_started    {turn, prompt}                      用户提问，一轮开始
+    turn_started    {turn, prompt, files?}              用户提问，一轮开始；files 是随问题上传的附件 [{name, bytes}]
     session_info    {model, sdk_session}
     skill_loaded    {agent, skill, label}               加载了剧本
     agent_spawned   {agent, role, label, short, title, brief}   派发了一个子 agent（agent 是它的 id）
@@ -75,6 +75,8 @@ def tool_kind(name: str | None) -> str:
         return "save_card"
     if name.endswith("push_card_to_feishu"):
         return "feishu"
+    if name.endswith("read_attachment"):
+        return "attachment"
     return "tool"
 
 
@@ -99,6 +101,9 @@ def describe_tool(name: str, args: dict[str, Any]) -> tuple[str, str, str | None
         return kind, str(args.get("variety") or args.get("category") or "品类卡"), None
     if kind == "feishu":
         return kind, "推送到飞书「待确认」表", None
+    if kind == "attachment":
+        part = args.get("part") or 1
+        return kind, str(args.get("path") or "").rsplit("/", 1)[-1], f"第 {part} 段" if part != 1 else None
     return kind, name, json.dumps(args, ensure_ascii=False)[:300] if args else None
 
 
@@ -177,7 +182,8 @@ class Normalizer:
         self.turn += 1
         self.turn_open = True
         self.stopping = False
-        emit("turn_started", turn=self.turn, prompt=rec.get("text") or "")
+        files = [{"name": f.get("name"), "bytes": f.get("bytes")} for f in rec.get("files") or [] if isinstance(f, dict)]
+        emit("turn_started", turn=self.turn, prompt=rec.get("text") or "", **({"files": files} if files else {}))
 
     def _on_system(self, rec: dict[str, Any], emit: Callable[..., None]) -> None:
         sub, d = rec.get("subtype"), rec.get("data") or {}

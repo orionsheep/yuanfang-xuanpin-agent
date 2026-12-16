@@ -2,10 +2,10 @@
 
     GET  /api/meta                      剧本、子 agent、模型等静态信息
     GET  /api/sessions                  会话列表（含 samples/ 下的示例）
-    POST /api/sessions                  {prompt} 新建会话并开始第一轮
+    POST /api/sessions                  {prompt, files?} 新建会话并开始第一轮；files 是附件 [{name, base64}]
     GET  /api/sessions/{id}             会话快照：概要 + 到目前为止的全部事件
     GET  /api/sessions/{id}/stream      SSE：从第 from 条事件开始推送，会话运行期间一直保持
-    POST /api/sessions/{id}/messages    {prompt} 追问
+    POST /api/sessions/{id}/messages    {prompt, files?} 追问
     POST /api/sessions/{id}/stop        停止当前这一轮
     POST /api/sessions/{id}/rename      {title} 改名（空字符串恢复成第一个问题）
     POST /api/sessions/{id}/delete      删除：移到 output/trash/，可以找回
@@ -38,11 +38,13 @@ from .config import PROJECT_ROOT, Settings, load_settings
 from .guard import Access, Guard, session_cookie
 from .sessions import SessionError, SessionManager
 from .subagents import SUBAGENTS
+from .tools.attachments import AttachmentError, parse_upload
 
 WEB_DIR = PROJECT_ROOT / "web"
 HOST = os.getenv("XUANPIN_HOST", "127.0.0.1")
 PORT = int(os.getenv("XUANPIN_PORT", "8765"))
 PROMPT_LIMIT = 4000
+BODY_LIMIT = 40_000_000     # 附件按 base64 发来，25 MB 的文件约 34 MB
 
 
 def _error(status: int, message: str) -> JSONResponse:
@@ -63,6 +65,8 @@ def _same_site(request: Request) -> None:
 async def _body(request: Request) -> dict[str, Any]:
     """读 POST 的 JSON。只收 JSON：浏览器跨站发 JSON 要先预检，这里不回应预检。"""
     _same_site(request)
+    if int(request.headers.get("content-length") or 0) > BODY_LIMIT:
+        raise SessionError(413, "附件太大了。")
     if "application/json" not in request.headers.get("content-type", ""):
         raise SessionError(415, "请求体必须是 JSON。")
     try:
@@ -74,14 +78,19 @@ async def _body(request: Request) -> dict[str, Any]:
     return body
 
 
-async def _prompt(request: Request) -> str:
+async def _ask(request: Request) -> tuple[str, list[tuple[str, bytes]]]:
+    """问题和附件。"""
     body = await _body(request)
+    try:
+        files = parse_upload(body.get("files"))
+    except AttachmentError as exc:
+        raise SessionError(400, str(exc)) from None
     prompt = str(body.get("prompt") or "").strip()
     if not prompt:
         raise SessionError(400, "问题不能为空。")
     if len(prompt) > PROMPT_LIMIT:
         raise SessionError(400, f"问题太长了（上限 {PROMPT_LIMIT} 字）。")
-    return prompt
+    return prompt, files
 
 
 async def meta(request: Request) -> JSONResponse:
@@ -105,7 +114,7 @@ async def sessions(request: Request) -> JSONResponse:
     if request.method == "GET":
         return JSONResponse({"sessions": manager.list(), "limits": manager.limits()})
     try:
-        sid = manager.create(await _prompt(request))
+        sid = manager.create(*await _ask(request))
     except SessionError as exc:
         return _error(exc.status, exc.message)
     return JSONResponse({"id": sid}, status_code=201)
@@ -118,7 +127,7 @@ async def session(request: Request) -> JSONResponse:
 
 async def messages(request: Request) -> JSONResponse:
     try:
-        _manager(request).follow_up(request.path_params["sid"], await _prompt(request))
+        _manager(request).follow_up(request.path_params["sid"], *await _ask(request))
     except SessionError as exc:
         return _error(exc.status, exc.message)
     return JSONResponse({"ok": True}, status_code=202)

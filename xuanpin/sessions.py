@@ -19,6 +19,7 @@ from .agent import build_options
 from .config import PROJECT_ROOT, Settings
 from .events import Normalizer, summarize
 from .recorder import Recorder, dump, new_trace_path, now
+from .tools.attachments import agent_note, save_uploads
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 SAMPLE_DIR = PROJECT_ROOT / "samples"
@@ -129,7 +130,7 @@ class LiveSession:
                 self.events.extend(self.normalizer.feed(rec))
         self._fp = path.open("a", encoding="utf-8")
         self.subscribers: set[asyncio.Queue] = set()
-        self.inbox: asyncio.Queue[str | None] = asyncio.Queue()
+        self.inbox: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()   # 追问：{text, ask, files}
         self.state = "starting"       # starting → running ⇄ idle → closed
         self.client: ClaudeSDKClient | None = None
         self.task: asyncio.Task | None = None
@@ -138,15 +139,16 @@ class LiveSession:
 
     # ----- 对外 -----
 
-    def start(self, prompt: str) -> None:
+    def start(self, turn: dict[str, Any]) -> None:
+        """turn：text 是页面上显示的问题，ask 是发给模型的（附件说明接在后面），files 是附件清单。"""
         self.state = "running"
-        self.task = asyncio.create_task(self._main(prompt))
+        self.task = asyncio.create_task(self._main(turn))
 
-    def send(self, prompt: str) -> None:
+    def send(self, turn: dict[str, Any]) -> None:
         if self.state != "idle":
             raise SessionError(409, "研究员还在忙，等这一轮结束再追问。")
         self.state = "running"
-        self.inbox.put_nowait(prompt)
+        self.inbox.put_nowait(turn)
 
     async def stop(self, reason: str = "") -> bool:
         if self.state != "running" or self.normalizer.stopping:
@@ -196,7 +198,7 @@ class LiveSession:
         if self.state == "running" and self.task:
             self.task.cancel()
 
-    async def _main(self, prompt: str | None) -> None:
+    async def _main(self, turn: dict[str, Any] | None) -> None:
         stderr_lines: list[str] = []
         options = build_options(self.manager.settings, stderr=stderr_lines.append, resume=self.resume, partial=True)
         try:
@@ -204,10 +206,10 @@ class LiveSession:
                 self.write({"kind": "error", "message": "上一轮没有正常结束。"})
             async with ClaudeSDKClient(options=options) as client:
                 self.client = client
-                while prompt is not None:
+                while turn is not None:
                     self._set_state("running")
-                    self.write({"kind": "prompt", "text": prompt})
-                    await client.query(prompt)
+                    self.write({"kind": "prompt", "text": turn["text"], **({"files": turn["files"]} if turn["files"] else {})})
+                    await client.query(turn["ask"])
                     fatal = False
                     async for msg in client.receive_response():
                         for rec in self.recorder.handle(msg):
@@ -224,9 +226,9 @@ class LiveSession:
                         self._watchdog = None
                     self._set_state("idle")
                     try:
-                        prompt = await asyncio.wait_for(self.inbox.get(), IDLE_SECONDS)
+                        turn = await asyncio.wait_for(self.inbox.get(), IDLE_SECONDS)
                     except asyncio.TimeoutError:
-                        prompt = None
+                        turn = None
         except asyncio.CancelledError:
             if self.normalizer.turn_open:
                 self.write({"kind": "error", "message": "已强制结束这一轮。"})
@@ -332,6 +334,9 @@ class SessionManager:
                 await asyncio.gather(live.task, return_exceptions=True)
         self.trash_dir.mkdir(parents=True, exist_ok=True)
         path.replace(self.trash_dir / path.name)
+        uploads = self.settings.output_dir / "uploads" / sid
+        if uploads.is_dir():
+            uploads.replace(self.trash_dir / f"uploads-{sid}")
         self.titles.drop(sid)
         self._cache.pop(sid, None)
 
@@ -349,22 +354,29 @@ class SessionManager:
             raise SessionError(429, f"今天的 {cap} 次调研已经用完，明天再来；要放宽就改 .env 里的 XUANPIN_DAILY_RUNS。")
         self.usage.add()
 
-    def create(self, prompt: str) -> str:
+    def _turn(self, sid: str, prompt: str, files: list[tuple[str, bytes]]) -> dict[str, Any]:
+        """附件存到 output/uploads/<会话 id>/，发给模型的问题后面接一段说明。"""
+        if not files:
+            return {"text": prompt, "ask": prompt, "files": []}
+        saved = save_uploads(files, self.settings.output_dir / "uploads" / sid)
+        return {"text": prompt, "ask": prompt + agent_note(saved, f"uploads/{sid}"), "files": saved}
+
+    def create(self, prompt: str, files: list[tuple[str, bytes]] | None = None) -> str:
         self._require_key()
         self._admit()
         path = new_trace_path(self.settings.output_dir)
         session = LiveSession(self, path.stem, path)
         self.live[session.id] = session
-        session.start(prompt)
+        session.start(self._turn(session.id, prompt, files or []))
         return session.id
 
-    def follow_up(self, sid: str, prompt: str) -> None:
+    def follow_up(self, sid: str, prompt: str, files: list[tuple[str, bytes]] | None = None) -> None:
         live = self.live.get(sid)
         if live:
             if live.state != "idle":
                 raise SessionError(409, "研究员还在忙，等这一轮结束再追问。")
             self._admit()
-            live.send(prompt)
+            live.send(self._turn(sid, prompt, files or []))
             return
         found = self._files().get(sid)
         if not found:
@@ -377,7 +389,7 @@ class SessionManager:
         self._admit()
         session = LiveSession(self, sid, path, resume=sdk_session)
         self.live[sid] = session
-        session.start(prompt)
+        session.start(self._turn(sid, prompt, files or []))
 
     async def stop(self, sid: str) -> bool:
         live = self.live.get(sid)

@@ -25,6 +25,7 @@ export const ui = {
   gate: false,            // 设了访问口令、还没输：整页只显示口令框
   renaming: false,        // 顶栏的会话名正在编辑
   confirmDelete: false,   // 点了一下删除，等第二下确认
+  files: [],              // 输入框里选好、还没发出去的附件（File 对象）
 };
 
 export function resetSelection() {

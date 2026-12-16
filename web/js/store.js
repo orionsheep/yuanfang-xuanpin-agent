@@ -53,7 +53,7 @@ export function apply(state, ev) {
         items: [], agentIds: [], marks: [], busy: [[ev.ts, ev.ts]], main: lane(),
       };
       state.turns.push(next);
-      push(next, 'user', { text: ev.prompt, ts: ev.ts });
+      push(next, 'user', { text: ev.prompt, ts: ev.ts, files: ev.files || [] });
       return;
     }
     case 'session_info':
