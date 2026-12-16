@@ -34,6 +34,7 @@ TERMINAL = {"completed": "completed", "failed": "failed", "killed": "stopped", "
 REPORT_MIN_CHARS = 200    # 比这短的文字不算调研报告
 ASYNC_LAUNCHED = "Async agent launched"   # 子 agent 被放到后台时，Agent 工具马上返回的是这句话，不是报告
 RESULT_CHARS = 6000
+MAX_LINKS = 12            # 一次搜索最多给前端这么多条链接
 
 _HANDBACK = re.compile(r"The report follows:\s*")
 _LINK = re.compile(r'\{"title":"((?:[^"\\]|\\.)*)","url":"((?:[^"\\]|\\.)*)"\}')
@@ -258,7 +259,7 @@ class Normalizer:
             text = self._relative(text)
             if call["tool"] == "search" and not failed:
                 links, text = parse_search(text)
-                extra["links"] = links[:12]
+                extra["links"] = links[:MAX_LINKS]
             elif call["tool"] == "fetch" and not failed:
                 head = _PAGE_HEAD.match(text)
                 if head:
