@@ -2,6 +2,7 @@
 // 不满足的行不藏起来，排在后面：没查到不代表东西不好。
 
 import { h, icon, reconcile, setText } from './dom.js';
+import { patrolLine, patrolVersion } from './patrol.js';
 import { axisOf, detail, mark, scoreBox, strip, tagsOf } from './row.js';
 import { api } from './session.js';
 import { actions, invalidate, ui } from './ui.js';
@@ -249,7 +250,8 @@ export function createTable(root, side) {
   const scroller = h('div', { class: 'sheet-scroll', tabindex: '0' }, table, note);
   const key = h('p', { class: 'sheet-key' }, h('span', { class: 'mk yes' }, icon('check', 13)), '满足', h('span', { class: 'mk hint' }, '线索'), '有线索，不算数',
     h('span', { class: 'mk none' }, '—'), '查过，没有', h('span', { class: 'mk todo' }, '·'), '还没查');
-  root.append(h('div', { class: 'sheet-top' }, h('div', { class: 'sheet-bar' }, modes, kinds, h('label', { class: 'find' }, icon('search', 15), field)), picker, conds, h('div', { class: 'sheet-sum' }, sum, tools)),
+  const nudge = h('div');
+  root.append(h('div', { class: 'sheet-top' }, nudge, h('div', { class: 'sheet-bar' }, modes, kinds, h('label', { class: 'find' }, icon('search', 15), field)), picker, conds, h('div', { class: 'sheet-sum' }, sum, tools)),
     h('div', { class: 'sheet-box' }, scroller, key));
 
   function drawRows(data, ax, rows) {
@@ -283,6 +285,7 @@ export function createTable(root, side) {
     const { data } = sheet;
     for (const b of modes.children) b.setAttribute('aria-selected', String(b.dataset.mode === sheet.mode));
     if (field.value !== sheet.query) field.value = sheet.query;
+    mount(nudge, patrolVersion(), patrolLine);
     if (!data) { setText(sum, '正在取选品表…'); return; }
     const ax = axisOf(data.today);
     const found = count(data.rows.filter((r) => hit(r, list(sheet.query))), 'category');

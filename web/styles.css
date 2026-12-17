@@ -361,26 +361,17 @@ button.act:hover { background: var(--pale); }
 .patrol-more:hover { color: var(--red-text); }
 .patrol-note { margin: 0; padding: 10px 14px; color: var(--ink-3); font-size: 13px; }
 .patrol-note.stale { border-bottom: 1.5px solid var(--line); color: var(--red-text); }
-.wincal { padding: 12px 14px 8px; }
-.wc-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-bottom: 8px; font-size: 13px; font-weight: 800; }
-.wc-title .season-key { margin: 0; font-weight: 500; }
-.wc-row { display: grid; grid-template-columns: minmax(8em, 12em) minmax(0, 1fr); gap: 10px; align-items: center; min-height: 26px; }
-.wc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; }
-.wc-name small { margin-left: 6px; color: var(--ink-3); font-size: 11.5px; font-weight: 500; }
-.wc-row.ending .wc-name small, .wc-row.coming .wc-name small { color: var(--red-text); font-weight: 700; }
-.wc-track { position: relative; height: 16px; border: 1.5px solid var(--line-strong); background: var(--sunken); }
-.wc-track i { position: absolute; top: 0; bottom: 0; }
-.wc-track i.on { background: var(--pale); }
-.wc-track i.peak { background: var(--teal); }
-.wc-track i.wc-tick { width: 1px; background: var(--line-strong); }
-.wc-now { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; background: var(--red); }
-.wc-months { position: relative; height: 18px; color: var(--ink-3); font: 600 11px var(--mono); }
-.wc-months span { position: absolute; top: 3px; padding-left: 3px; white-space: nowrap; }
+.pr-rows { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.pr-rows button { padding: 0 7px; border: 1.5px solid var(--line-strong); font-size: 12px; font-weight: 600; line-height: 20px; }
+.pr-rows button:hover { border-color: var(--edge); background: var(--pale); }
+.nudge { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; margin-bottom: 12px; padding: 6px 12px; border: 2px solid var(--edge); background: var(--amber-wash); font-size: 13px; }
+.nudge b { flex: none; }
+.nudge span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.nudge small { flex: none; margin-left: auto; font-size: 12.5px; font-weight: 700; }
+.nudge:hover { background: var(--pale); }
 @media (max-width: 560px) {
   .pr { grid-template-columns: auto minmax(0, 1fr); }
   .pr-go { grid-column: 2; justify-self: start; }
-  .wc-row { grid-template-columns: 6.5em minmax(0, 1fr); }
-  .wc-name small { display: none; }
 }
 
 /* 新调研 */

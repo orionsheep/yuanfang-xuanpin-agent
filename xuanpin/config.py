@@ -50,8 +50,8 @@ class Settings:
     max_steps: int = MAX_STEPS
     max_running: int = MAX_RUNNING
     daily_runs: int = DAILY_RUNS
-    watchlist: Path = PROJECT_ROOT / "config" / "watchlist.json"   # 每日巡检的商品清单和节日表
-    patrol_at: str = "08:00"                                         # 每天几点巡检；off = 只手动跑
+    watchlist: Path = PROJECT_ROOT / "config" / "watchlist.json"   # 每日提醒：要盯天气的产区和节日表
+    patrol_at: str = "08:00"                                         # 每天几点算提醒；off = 只手动跑
 
 
 def load_settings() -> Settings:

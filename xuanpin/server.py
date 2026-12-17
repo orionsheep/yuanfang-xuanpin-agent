@@ -13,7 +13,7 @@
     GET  /api/products                  选品表：?month=12 或 ?term=冬至，每行带八个条件的判断和背书
     GET  /api/products/export           导出 Excel：参数同上，再加 ids=a10,a46（不写就是全部）
     POST /api/products/{id}/confirm     agent 填的行核对过了；/discard 丢掉 agent 填的内容
-    GET  /api/patrol                    最新一份时令巡检；POST /api/patrol/run 马上跑一次
+    GET  /api/patrol                    最新一份时令提醒；POST /api/patrol/run 马上跑一次
     POST /api/login                     {key} 输访问口令（设了 XUANPIN_ACCESS_KEY 时）
     GET  /                              前端页面（web/ 目录）
 
@@ -332,7 +332,7 @@ def create_app(settings: Settings | None = None, access: Access | None = None) -
         current = settings or load_settings()
         app.state.manager = SessionManager(current)
         app.state.patrol = Patrol(current)
-        app.state.patrol.start()         # 每天定时巡检；今天还没跑过就补跑
+        app.state.patrol.start()         # 每天定时算提醒；今天还没跑过就补跑
         try:
             yield
         finally:

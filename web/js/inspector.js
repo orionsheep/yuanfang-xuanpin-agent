@@ -71,8 +71,8 @@ function drawResult(panel) {
   }
   if (!cards.length) {
     const running = cur.state.turns.some((t) => turnStatus(t) === 'running');
-    mount(panel, `empty¦${running}`, () => h('div', { class: 'empty' }, h('strong', null, running ? '还没填表' : '这次没有填表'),
-      running ? '研究员的报告汇总之后，查到的产区会一行行填进选品表，也列在这里。' : '问一个单品有哪些产区，或者让它给表里的行补查背书，查到的内容会列在这里，同时填进选品表。'));
+    mount(panel, `empty¦${running}|${cur.state.turns.length}`, () => h('div', { class: 'empty' }, h('strong', null, running ? '还没填表' : cur.state.turns.length ? '这次没有填表' : '查到的会列在这里'),
+      running ? '研究员的报告汇总之后，查到的产区会一行行填进选品表，也列在这里。' : '问一个单品有哪些产区，或者让它给表里的行补查背书：查到一个产区就填一行，同时进选品表。'));
     return;
   }
   const index = ui.card !== null && cards[ui.card] ? ui.card : mainCard(cards);
