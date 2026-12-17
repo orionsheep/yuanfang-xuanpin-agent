@@ -180,6 +180,77 @@ def save_seed(rows: list[dict[str, Any]], source: str, path: Path = SEED_PATH) -
                     encoding="utf-8")
 
 
+# ---------- 导出 ----------
+
+FRUIT = [("二级分类", 10), ("三级分类（品种）", 14), ("核心单品", 20), ("核心产区", 20), ("上市时间（主销期）", 22), ("风味类型", 22),
+         ("糖度区间（°Bx）", 10), ("糖度中值", 8), ("酸度区间（%）", 10), ("酸度中值", 8), ("糖酸比", 8), ("香气浓郁度", 8), ("汁水", 8), ("脆度", 8),
+         ("软糯度", 8), ("化渣程度", 8), ("果肉颜色", 10), ("籽多少／籽软硬", 12), ("与同类差异看点", 34), ("采购提示／风险", 34)]
+OTHER = [("二级分类", 12), ("三级分类（品种）", 14), ("核心单品", 22), ("核心产区", 24), ("上市时间（主销期）", 24), ("风味类型", 28), ("口感", 20),
+         ("与同类差异看点", 40), ("采购提示／风险", 34)]
+MARK = {"yes": "有", "hint": "线索", "none": "没有", "todo": "没查"}
+_HEAD, _YES = PatternFill("solid", fgColor="14171A"), PatternFill("solid", fgColor="CFE7DD")
+_LINE = Border(*[Side(style="thin", color="C9C7C0")] * 4)
+
+
+def _fruit_cells(row: dict[str, Any]) -> list[Any]:
+    t = row.get("taste") or {}
+    sugar, acid = t.get("sugar_mid"), t.get("acid_mid")
+    # 糖酸比写成数值：原表用的是公式，但微信、飞书里预览时公式格会是空的
+    return [row["group"], row["variety"], row["name"], row["origin"], row["season"]["text"], t.get("style", ""), t.get("sugar", ""), sugar or "",
+            t.get("acid", ""), acid / 100 if acid else "", t.get("ratio") or "", t.get("aroma", ""), t.get("juice", ""), t.get("crisp") or t.get("texture", ""),
+            *(t.get(k, "") for k in ("soft", "melt", "flesh", "seed")), row.get("points", ""), row.get("risk", "")]
+
+
+def _other_cells(row: dict[str, Any]) -> list[Any]:
+    t = row.get("taste") or {}
+    return [row["group"], row["variety"], row["name"], row["origin"], row["season"]["text"], t.get("style", ""), t.get("texture", ""),
+            row.get("points", ""), row.get("risk", "")]
+
+
+def _evidence(check: dict[str, Any]) -> str:
+    """一格背书：有没有、是什么、谁的、哪年、来源网址。"""
+    lines = [MARK[check["status"]]]
+    for f in check["facts"][:3]:
+        about = "，".join(str(x) for x in (f.get("holder"), f.get("year"), f.get("ref"), f.get("note")) if x)
+        lines.append(f["text"] + (f"（{about}）" if about else "") + (f" {f['url']}" if f.get("url") else ""))
+    return "\n".join(lines)
+
+
+def export(rows: list[dict[str, Any]], conditions: list[dict[str, str]], period: str) -> bytes:
+    """按《水果分级》的列导出，后面接上八个条件和背书。一个品类一张表。"""
+    book = Workbook()
+    book.remove(book.active)
+    for category in dict.fromkeys(r["category"] for r in rows):
+        base, cells = (FRUIT, _fruit_cells) if category == "水果" else (OTHER, _other_cells)
+        heads = [*base, (f"满足几条（{period}）", 10), *((c["label"], 28) for c in conditions), ("待核对", 30), ("来源", 24)]
+        ws = book.create_sheet(category)
+        ws.append([h for h, _ in heads])
+        for r, row in enumerate((x for x in rows if x["category"] == category), 2):
+            pending = [*row.get("notes", []), *([] if row.get("confirmed", True) else ["agent 查的，还没人核对"])]
+            ws.append([*cells(row), row["score"], *(_evidence(row["checks"][c["key"]]) for c in conditions), "\n".join(pending), row["source"]])
+            for i, c in enumerate(conditions, len(base) + 2):
+                if row["checks"][c["key"]]["status"] == "yes":
+                    ws.cell(r, i).fill = _YES
+            if category == "水果":
+                ws.cell(r, 10).number_format = "0.00%"
+        for i, (_, width) in enumerate(heads, 1):
+            ws.column_dimensions[get_column_letter(i)].width = width
+        for line in ws.iter_rows():
+            for cell in line:
+                cell.border, cell.alignment = _LINE, Alignment(vertical="top", wrap_text=True)
+                if cell.data_type == "f":         # 内容有一部分来自网页：等号开头的也只当文字，不当公式
+                    cell.data_type = "s"
+        for cell in ws[1]:
+            cell.font, cell.fill = Font(bold=True, color="FFFFFF"), _HEAD
+        ws.freeze_panes = "D2"
+        ws.auto_filter.ref = ws.dimensions
+    if not book.sheetnames:
+        book.create_sheet("空")
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
 def main() -> None:
     if len(sys.argv) != 3 or sys.argv[1] != "import":
         sys.exit("用法：uv run python -m xuanpin.sheets import 水果分级.xlsx")

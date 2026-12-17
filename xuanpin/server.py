@@ -10,6 +10,9 @@
     POST /api/sessions/{id}/rename      {title} 改名（空字符串恢复成第一个问题）
     POST /api/sessions/{id}/delete      删除：移到 output/trash/，可以找回
     GET  /api/rules                     选品规矩；POST {text} 加一条；POST /api/rules/{id}/delete 删一条
+    GET  /api/products                  选品表：?month=12 或 ?term=冬至，每行带八个条件的判断和背书
+    GET  /api/products/export           导出 Excel：参数同上，再加 ids=a10,a46（不写就是全部）
+    POST /api/products/{id}/confirm     agent 填的行核对过了；/discard 丢掉 agent 填的内容
     GET  /api/patrol                    最新一份时令巡检；POST /api/patrol/run 马上跑一次
     POST /api/login                     {key} 输访问口令（设了 XUANPIN_ACCESS_KEY 时）
     GET  /                              前端页面（web/ 目录）
@@ -25,7 +28,7 @@ import json
 import os
 from datetime import date
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import uvicorn
 from starlette.applications import Starlette
@@ -39,8 +42,12 @@ from .catalog import MAIN_AGENT_LABEL, agent_info, skill_info
 from .config import PROJECT_ROOT, Settings, load_settings
 from .guard import Access, Guard, session_cookie
 from .patrol import Patrol, WatchlistError
+from .products import ProductError, Products
+from .products import page as product_page
 from .rules import RuleError, Rules
+from .season import Period, period_of
 from .sessions import SessionError, SessionManager
+from .sheets import export
 from .subagents import SUBAGENTS
 from .tools.attachments import AttachmentError, parse_upload
 
@@ -157,6 +164,50 @@ async def delete(request: Request) -> JSONResponse:
 
 def _rules(request: Request) -> Rules:
     return Rules(_manager(request).settings.output_dir / "rules.json")
+
+
+def _period(request: Request) -> Period:
+    query = request.query_params
+    try:
+        return period_of(date.today(), int(query["month"]) if query.get("month") else None, query.get("term") or None)
+    except ValueError as exc:
+        raise SessionError(400, str(exc) if query.get("term") else "month 要写 1 到 12。") from None
+
+
+async def products(request: Request) -> JSONResponse:
+    try:
+        return JSONResponse(product_page(_manager(request).settings, _period(request), date.today()))
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+
+
+async def products_export(request: Request) -> Response:
+    try:
+        period = _period(request)
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+    data = product_page(_manager(request).settings, period, date.today())
+    ids = [x for x in (request.query_params.get("ids") or "").split(",") if x]
+    by_id = {r["id"]: r for r in data["rows"]}
+    rows = [by_id[x] for x in ids if x in by_id] if ids else data["rows"]
+    name = quote(f"选品表_{period.label.replace(' ', '')}_{date.today().isoformat()}.xlsx")
+    return Response(export(rows, data["conditions"], period.label),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}", "Cache-Control": "no-store"})
+
+
+async def products_review(request: Request) -> JSONResponse:
+    """人看过 agent 填的行：核对无误，或者丢掉。"""
+    store = Products(_manager(request).settings.output_dir)
+    act = store.confirm if request.url.path.endswith("/confirm") else store.discard
+    try:
+        await _body(request)
+        act(request.path_params["rid"])
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+    except ProductError as exc:
+        return _error(404, str(exc))
+    return JSONResponse({"ok": True})
 
 
 async def patrol(request: Request) -> JSONResponse:
@@ -305,6 +356,10 @@ ROUTES = [
     Route("/api/sessions/{sid}/delete", delete, methods=["POST"]),
     Route("/api/rules", rules, methods=["GET", "POST"]),
     Route("/api/rules/{rid}/delete", forget, methods=["POST"]),
+    Route("/api/products", products),
+    Route("/api/products/export", products_export),
+    Route("/api/products/{rid}/confirm", products_review, methods=["POST"]),
+    Route("/api/products/{rid}/discard", products_review, methods=["POST"]),
     Route("/api/patrol", patrol),
     Route("/api/patrol/run", patrol_run, methods=["POST"]),
     Mount("/", _Static(directory=WEB_DIR, html=True, check_dir=False)),
