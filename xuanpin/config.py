@@ -1,5 +1,7 @@
 """运行配置：DeepSeek 端点、模型、输出目录、成本上限。
 
+TikHub 的 API Key 不在这里：页面「设置」里填，见 keys.py。
+
 所有值都从项目根目录的 .env 读取（模板见 .env.example）。
 """
 
@@ -21,6 +23,7 @@ DEEPSEEK_ANTHROPIC_BASE_URL = "https://api.deepseek.com/anthropic"
 MAX_STEPS = 300       # 一轮最多走多少步：主 agent 和研究员的每次搜索、读网页、派人都算一步。云南蓝莓那轮约 170 步
 MAX_RUNNING = 2       # 同时最多几个调研在跑
 DAILY_RUNS = 0        # 每天最多开始几轮调研（新调研和追问都算），0 = 不限
+TIKHUB_CALLS = 30     # 一轮最多调几次 TikHub（社媒搜索、读评论区，每次都计费）
 
 
 def _int(name: str, default: int, low: int, high: int) -> int:
@@ -50,6 +53,7 @@ class Settings:
     max_steps: int = MAX_STEPS
     max_running: int = MAX_RUNNING
     daily_runs: int = DAILY_RUNS
+    tikhub_calls: int = TIKHUB_CALLS
     watchlist: Path = PROJECT_ROOT / "config" / "watchlist.json"   # 每日提醒：要盯天气的产区和节日表
     patrol_at: str = "08:00"                                         # 每天几点算提醒；off = 只手动跑
 
@@ -63,6 +67,7 @@ def load_settings() -> Settings:
         max_steps=_int("XUANPIN_MAX_STEPS", MAX_STEPS, 20, 5000),
         max_running=_int("XUANPIN_MAX_RUNNING", MAX_RUNNING, 1, 20),
         daily_runs=_int("XUANPIN_DAILY_RUNS", DAILY_RUNS, 0, 100000),
+        tikhub_calls=_int("XUANPIN_TIKHUB_CALLS", TIKHUB_CALLS, 0, 1000),
         main_model=os.getenv("XUANPIN_MAIN_MODEL", "deepseek-flash[1m]"),
         sub_model=os.getenv("XUANPIN_SUB_MODEL", "deepseek-flash"),
         effort=os.getenv("XUANPIN_EFFORT", "high"),

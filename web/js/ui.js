@@ -21,6 +21,7 @@ export const ui = {
   open: new Set(),        // 展开的思考、步骤
   pane: 'stage',          // 窄屏只显示一栏：stage / inspector
   rail: false,            // 窄屏时会话列表抽屉是否打开
+  railHidden: (() => { try { return localStorage.getItem('xuanpin-rail') === 'hidden'; } catch { return false; } })(),   // 宽屏时把左边列表收起来，记在这台电脑上
   squadFolded: prefs.get('squad') === 'folded',   // 研究小队收起来了，只留一行标题
   error: '',              // 顶部的错误条
   gate: false,            // 设了访问口令、还没输：整页只显示口令框
@@ -33,6 +34,10 @@ export const ui = {
   patrolBusy: false,
   patrolAll: false,       // 提醒全部展开
   rulesOpen: prefs.get('rules') === 'open',
+  settingsOpen: false,    // 左下角「设置」展开了
+  keys: null,             // 第三方密钥填没填：{tikhub: {set, tail, source}}，不含原文
+  keyMsg: null,           // 设置里最近一次操作的结果：{ok, text}
+  keyBusy: false,
 };
 
 export function resetSelection() {

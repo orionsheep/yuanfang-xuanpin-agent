@@ -1,5 +1,6 @@
 // 和主 agent 的对话：提问、思考、派发、交回报告、填表、最终回答，以及正在生成的草稿。
 
+import { fugu } from './fugu.js';
 import { scoreTile } from './card.js';
 import { h, icon, reconcile } from './dom.js';
 import { compact, duration, sizeLabel, splitVariety } from './format.js';
@@ -89,7 +90,7 @@ const RENDER = {
     const { status } = item;
     const took = turn.endTs - turn.ts;
     const facts = [status === 'success' ? `用时 ${duration(took)}` : `${turnLabel(status)}，用时 ${duration(took)}`];
-    if (turn.usage) facts.push(`${turn.usage.main_only ? '主研究员' : '全部'}用量 ${compact(turn.usage.input + turn.usage.output)} token`);
+    if (turn.usage) facts.push(`${turn.usage.main_only ? '小河豚' : '全部'}用量 ${compact(turn.usage.input + turn.usage.output)} token`);
     return h('div', null,
       item.error && h('div', { class: 'act bad' }, icon('warn'), h('span', null, item.error)),
       h('div', { class: 'turn-end' }, facts.join('，')));
@@ -145,12 +146,14 @@ function draftRows() {
 function hello() {
   const skills = ui.meta ? ui.meta.skills : [];
   return h('div', { class: 'hello' },
-    h('p', { class: 'duo' }, h('b', null, '永联实业'), h('span', null, '新零售 · 时令选品')),
-    h('h2', null, '今天想找', h('em', null, '哪个单品？')),
-    h('p', null, '说一个单品，或者一个时令。主研究员先翻选品表和背书名录，再派几位研究员同时去查，查到的一行行填进选品表，由你核对。'),
-    patrolBox(),
-    h('div', { class: 'plays' }, skills.map((s) => h('button', { class: 'playbook', type: 'button', onclick: () => actions.fillPrompt(s.example) },
-      skillArt(s.name), h('b', null, s.label), h('span', null, s.blurb), h('span', { class: 'link-ish' }, `试试：${s.example}`)))));
+    h('div', { class: 'hero' },
+      h('div', { class: 'hello-fugu' }, fugu(104, 'happy', '小河豚', true)),
+      h('h2', null, '今天想找', h('em', null, '哪个单品？')),
+      h('p', { class: 'hero-sub' }, '说一个单品或时令，小河豚带研究员同时去查，查到的一行行填进选品表，由你核对。'),
+      h('div', { class: 'composer-slot' }),
+      skills.length > 0 && h('div', { class: 'plays' }, skills.map((s) => h('button', { class: 'play-chip', type: 'button', title: `试试：${s.example}`, onclick: () => actions.fillPrompt(s.example) },
+        skillArt(s.name), h('span', null, s.label))))),
+    patrolBox(3));
 }
 
 export function createTalk(scroller, list, latestBtn) {

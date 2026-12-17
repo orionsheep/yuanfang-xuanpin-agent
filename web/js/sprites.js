@@ -1,6 +1,7 @@
 // 像素图标：12×12 的字符画转成 SVG 色块。研究员头像、剧本图标都从这里取，同一个角色在哪里都长一样。
 
 import { h, svg } from './dom.js';
+import { fugu } from './fugu.js';
 
 const PAL = { K: '#14171A', W: '#FFFFFF', R: '#D2351B', T: '#0F6F68', Y: '#E9B949', y: '#B8872B' };
 
@@ -53,7 +54,7 @@ function sprite(name, size) {
 const tile = (art, size, cls) => h('i', { class: `sprite ${cls}`, 'aria-hidden': 'true' }, sprite(art, size));
 
 /** 研究员头像。role 是 agent 的角色名，主研究员传 'main'。 */
-export const avatar = (role, size = 24) => tile(ROLE_ART[role] || 'star', size, role === 'main' ? 'solid' : '');
+export const avatar = (role, size = 24) => (role === 'main' ? fugu(Math.round(size * 1.5), 'idle', '小河豚') : tile(ROLE_ART[role] || 'star', size, ''));
 
 /** 剧本图标。 */
 export const skillArt = (name, size = 36) => tile(SKILL_ART[name] || 'star', size, `skill-${SKILL_ART[name] || 'star'}`);

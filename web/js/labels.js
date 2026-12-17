@@ -45,7 +45,7 @@ export function pill(status, text) {
   return h('span', { class: `pill${tone}` }, statusIcon(status), text ?? turnLabel(status));
 }
 
-export const TOOL_VERB = { products: '查选品表', credential: '查背书名录', search: '搜索', fetch: '读网页', weather: '查天气', save_rows: '填选品表', attachment: '读附件', rule: '改选品规矩',
+export const TOOL_VERB = { products: '查选品表', credential: '查背书名录', search: '搜索', fetch: '读网页', weather: '查天气', save_rows: '填选品表', export: '导出 Excel', board: '画到画布', attachment: '读附件', rule: '改选品规矩', social: '搜社媒', comments: '读评论区',
   save_card: '存品类卡', feishu: '写飞书' };     // 这一行的两个只在以前的会话里有
 
 /** 一步操作的一行说明：网页优先用搜索结果里见过的标题，没有就用域名。 */

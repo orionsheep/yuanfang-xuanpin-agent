@@ -29,10 +29,11 @@ def manager(tmp_path, monkeypatch):
 
 def test_list_and_status(manager):
     rows = {r["id"]: r for r in manager.list()}
-    assert set(rows) == {"done", "half", "sample-strawberry"}
+    assert set(rows) == {"done", "half"}            # 示例不进列表
     assert (rows["done"]["status"], rows["done"]["can_continue"]) == ("success", True)
     assert rows["half"]["status"] == "interrupted"   # 没有结束标记，也没有在跑
-    assert rows["sample-strawberry"]["sample"] and not rows["sample-strawberry"]["can_continue"]
+    sample = manager.get("sample-strawberry")         # 但还能直接打开
+    assert sample["sample"] and not sample["can_continue"]
 
 
 def test_sample_cannot_be_continued(manager):
@@ -60,7 +61,7 @@ import asyncio as _asyncio
 from datetime import date as _date
 
 from xuanpin.config import load_settings as _load
-from xuanpin.sessions import SessionError as _SessionError, SessionManager as _Manager, Usage as _Usage
+from xuanpin.sessions import SAMPLE_DIR as _SAMPLE_DIR, SessionError as _SessionError, SessionManager as _Manager, Usage as _Usage
 
 
 def _settings(tmp_path, **over):
@@ -150,7 +151,7 @@ def test_delete_moves_to_trash(tmp_path):
 
 def test_samples_are_read_only(tmp_path):
     m = _Manager(_settings(tmp_path))
-    sample = next(r["id"] for r in m.list() if r["sample"])
+    sample = next(f"sample-{p.stem}" for p in _SAMPLE_DIR.glob("*.jsonl"))
     with pytest.raises(_SessionError):
         m.rename(sample, "x")
     with pytest.raises(_SessionError):

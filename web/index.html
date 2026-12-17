@@ -16,7 +16,8 @@
     <header class="top">
       <button class="icon-btn rail-toggle" id="rail-toggle" type="button" aria-label="会话列表" aria-expanded="false"></button>
       <div class="brand">
-        <img src="assets/yonglian-logo-white.png" width="84" height="28" alt="永联实业">
+        <img class="logo-on-light" src="assets/yonglian-logo-dark.png" width="85" height="28" alt="永联实业">
+        <img class="logo-on-dark" src="assets/yonglian-logo-light.png" width="85" height="28" alt="永联实业">
         <span class="brand-name">选品研究台</span>
       </div>
       <div class="top-title" id="top-title"></div>
@@ -28,9 +29,14 @@
     <div class="alert" id="alert" role="alert" hidden></div>
 
     <nav class="rail" id="rail" aria-label="选品表和会话列表">
-      <button class="nav-btn" id="nav-table" type="button">选品表</button>
       <button class="new-btn" id="new-session" type="button">新调研</button>
+      <p class="rail-label">看选品</p>
+      <button class="nav-btn" id="nav-graph" type="button">星图</button>
+      <button class="nav-btn" id="nav-canvas" type="button">时间画布</button>
+      <button class="nav-btn" id="nav-table" type="button">选品表</button>
+      <p class="rail-label">调研记录</p>
       <div class="rail-list" id="rail-list"></div>
+      <div class="rail-bottom">
       <section class="rules" aria-label="选品规矩">
         <button class="rules-head" id="rules-toggle" type="button" aria-expanded="false" aria-controls="rules-body" title="同事交代的长期标准，每次调研都遵守"></button>
         <div class="rules-body" id="rules-body" hidden>
@@ -42,9 +48,80 @@
           </form>
         </div>
       </section>
+      <button class="rail-settings" id="settings-toggle" type="button" aria-haspopup="dialog" title="模型、社媒接口和成本上限"></button>
+      </div>
       <p class="rail-foot" id="rail-foot"></p>
     </nav>
     <div class="scrim" id="scrim"></div>
+
+    <dialog class="sd" id="settings-dialog" aria-labelledby="sd-title">
+      <header class="sd-head">
+        <div class="sd-fugu" id="sd-fugu"></div>
+        <div class="sd-title">
+          <h2 id="sd-title">设置</h2>
+          <p>改完点「保存」，下一轮调研就用新的，不用重启。Key 只存在这台电脑上，页面不会再显示原文。</p>
+        </div>
+        <button class="sd-x" id="sd-close" type="button" aria-label="关掉设置"></button>
+      </header>
+
+      <div class="sd-body">
+        <section class="sd-sec" id="sd-model">
+          <h3><span class="sd-n">1</span>模型 <em class="sd-need">必填</em></h3>
+          <p class="sd-help">小河豚和研究员用它来想和写。没有 Key 只能看已有的会话。</p>
+          <div class="sd-seg" role="radiogroup" aria-label="模型服务">
+            <button type="button" role="radio" data-provider="deepseek">DeepSeek</button>
+            <button type="button" role="radio" data-provider="custom">自己的模型</button>
+          </div>
+          <label class="sd-field" id="sd-base-row" hidden><span>服务地址 <small>Anthropic 兼容接口，例如 Kimi、智谱、Claude</small></span>
+            <input id="sd-base" type="url" spellcheck="false" placeholder="https://api.example.com/anthropic"></label>
+          <label class="sd-field"><span>API Key <b class="settings-state" id="deepseek-state"></b></span>
+            <span class="sd-keyrow">
+              <input id="deepseek-input" type="password" maxlength="300" autocomplete="off" spellcheck="false" placeholder="粘贴 sk- 开头的 Key">
+              <button type="button" class="sd-ghost" id="deepseek-test">测试</button>
+              <button type="button" class="sd-ghost" id="deepseek-clear">清掉</button>
+            </span>
+            <a class="sd-link" id="sd-apply" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">去 DeepSeek 申请 Key</a></label>
+          <div class="sd-grid3">
+            <label class="sd-field"><span>主模型 <small>小河豚</small></span><input id="sd-main_model" spellcheck="false"></label>
+            <label class="sd-field"><span>研究员模型</span><input id="sd-sub_model" spellcheck="false"></label>
+            <label class="sd-field"><span>思考强度</span>
+              <select id="sd-effort"><option value="low">low 快</option><option value="medium">medium</option><option value="high">high 推荐</option><option value="max">max 最细</option></select></label>
+          </div>
+          <p class="settings-msg" id="deepseek-msg" role="status"></p>
+        </section>
+
+        <section class="sd-sec">
+          <h3><span class="sd-n">2</span>社媒和评论区 <em class="sd-opt">选填</em></h3>
+          <p class="sd-help">填了 TikHub 的 Key，调研能直接搜小红书、抖音，读评论区（看得到 IP 属地）。按次计费。</p>
+          <label class="sd-field"><span>TikHub API Key <b class="settings-state" id="tikhub-state"></b></span>
+            <span class="sd-keyrow">
+              <input id="tikhub-input" type="password" maxlength="300" autocomplete="off" spellcheck="false" placeholder="粘贴 API Key">
+              <button type="button" class="sd-ghost" id="tikhub-test">测试</button>
+              <button type="button" class="sd-ghost" id="tikhub-clear">清掉</button>
+            </span>
+            <a class="sd-link" href="https://user.tikhub.io" target="_blank" rel="noopener noreferrer">去 TikHub 申请 Key</a></label>
+          <label class="sd-field sd-num"><span>一轮最多调几次 TikHub <small>0 = 不用</small></span><input id="sd-tikhub_calls" type="number" min="0" max="1000"></label>
+          <p class="settings-msg" id="tikhub-msg" role="status"></p>
+        </section>
+
+        <section class="sd-sec">
+          <h3><span class="sd-n">3</span>成本上限</h3>
+          <p class="sd-help">防止一轮调研跑太久、花太多。超了会先停下，说「继续」接着做。</p>
+          <div class="sd-grid3">
+            <label class="sd-field sd-num"><span>一轮最多几步 <small>搜一次、读一页都算</small></span><input id="sd-max_steps" type="number" min="20" max="5000"></label>
+            <label class="sd-field sd-num"><span>同时最多几个调研</span><input id="sd-max_running" type="number" min="1" max="20"></label>
+            <label class="sd-field sd-num"><span>每天最多几轮 <small>0 = 不限</small></span><input id="sd-daily_runs" type="number" min="0" max="100000"></label>
+          </div>
+        </section>
+      </div>
+
+      <footer class="sd-foot">
+        <button type="button" class="sd-ghost" id="sd-reset">恢复 .env 默认</button>
+        <span class="sd-foot-msg" id="sd-msg" role="status"></span>
+        <button type="button" class="sd-cancel" id="sd-cancel">取消</button>
+        <button type="button" class="sd-save" id="sd-save">保存</button>
+      </footer>
+    </dialog>
 
     <div class="pane-switch" id="pane-switch" role="tablist" aria-label="切换视图">
       <button type="button" role="tab" data-pane="stage">研究过程</button>
@@ -70,6 +147,10 @@
     </main>
 
     <aside class="inspector" id="inspector" aria-label="结果、研究员和来源"></aside>
+
+    <section class="graph" id="graph" aria-label="选品星图"></section>
+    <section class="canvas" id="canvas" aria-label="时间画布"></section>
+    <section class="board" id="board" aria-label="无限画布"></section>
 
     <section class="sheet" id="sheet" aria-label="选品表">
       <div class="sheet-main" id="sheet-main"></div>

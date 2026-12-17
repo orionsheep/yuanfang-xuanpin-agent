@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any
+from urllib.parse import urlencode
 
 from ..config import Settings
 from ..credentials import firm_search, geo_ref, geo_search, panda_search, registers, stars_text
@@ -11,8 +12,8 @@ from ..products import CATEGORIES, CONDITIONS, STATUS_WORDS, TYPE_WORDS, Product
 from ..season import TERMS, period_of
 
 MAX_ROWS = 40          # 一次最多给模型看这么多行
-MAX_SAVE = 12          # 一次最多填这么多行
-MAX_HITS = 16          # 每个关键词最多给这么多条地标、这么多条熊猫指南
+MAX_SAVE = 20          # 一次最多填这么多行
+MAX_HITS = 60          # 每个关键词最多给这么多条地标、这么多条熊猫指南：要能把一个单品的产区列全
 
 SEARCH_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -26,11 +27,23 @@ SEARCH_SCHEMA: dict[str, Any] = {
     },
 }
 
+EXPORT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        **SEARCH_SCHEMA["properties"],
+        "ids": {"type": "array", "items": {"type": "string"}, "maxItems": 500,
+                "description": "只导这几行（search_products 给的编号，如 a10）。写了就不看上面的筛选条件"},
+        "note": {"type": "string", "maxLength": 80, "description": "写进表格标题的一句话，说明这是什么，如「苹果全年高端产区」"},
+    },
+}
+
 LOOKUP_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "keywords": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 8,
                      "description": "单品名、别名或地名，每个分开查，如 [\"菜心\", \"菜薹\", \"连州\"]"},
+        "exclude": {"type": "array", "items": {"type": "string"}, "maxItems": 20,
+                    "description": "名字里带这些词的不要，用来去掉字面沾边的别的东西。如查「桃」时写 [\"猕猴桃\", \"核桃\", \"樱桃\", \"杨桃\"]"},
     },
     "required": ["keywords"],
 }
@@ -121,10 +134,14 @@ def lookup(args: dict[str, Any]) -> str:
     words = [str(w).strip() for w in args.get("keywords") or [] if str(w).strip()]
     if not words:
         raise ProductError("keywords 不能是空的。")
+    drop = [str(w).strip() for w in args.get("exclude") or [] if str(w).strip()]
+    keep = lambda e, *keys: not any(d in str(e.get(k, "")) for d in drop for k in keys)  # noqa: E731
     geo, panda = registers()
     out = [f"这是两份完整的名录：国家地理标志 {geo} 个、熊猫指南 2026 榜单 {panda} 个。这里没有，就是没有。"]
     for word in words[:8]:
-        for title, hits, line in (("国家地标", geo_search(word), _geo_line), ("熊猫指南", panda_search(word), _panda_line)):
+        found = (("国家地标", [e for e in geo_search(word) if keep(e, "name")], _geo_line),
+                 ("熊猫指南", [e for e in panda_search(word) if keep(e, "brand", "variety", "kind")], _panda_line))
+        for title, hits, line in found:
             if not hits:
                 out.append(f"\n{title}里没有「{word}」。")
                 continue
@@ -164,3 +181,32 @@ def fill(settings: Settings, args: dict[str, Any], today: date, trace: str = "")
     if failed:
         out["failed"] = failed
     return out
+
+
+def pick_rows(settings: Settings, args: dict[str, Any], today: date) -> tuple[list[dict[str, Any]], list[str]]:
+    """按 ids 或筛选条件（和 search_products 一样）挑出选品表里的行；返回 (行, 没找到的编号)。"""
+    month = args.get("month")
+    try:
+        period = period_of(today, int(month) if month else None, args.get("term") or None)
+    except (TypeError, ValueError) as exc:
+        raise ProductError(str(exc)) from None
+    want = [str(x) for x in args.get("ids") or [] if str(x).strip()]
+    if want:
+        by_id = {r["id"]: r for r in table(Products(settings.output_dir), period, today)}
+        return [by_id[x] for x in dict.fromkeys(want) if x in by_id], [x for x in want if x not in by_id]
+    return search(Products(settings.output_dir), period, today, keyword=str(args.get("keyword") or ""), category=str(args.get("category") or ""),
+                  conditions=args.get("conditions") or [], in_season=bool(args.get("in_season"))), []
+
+
+def export_link(settings: Settings, args: dict[str, Any], today: date) -> dict[str, Any]:
+    """导出 Excel：按筛选条件（或给定的编号）挑出行，给一个下载链接。文件由页面点链接时现做，和选品表页上的「导出 Excel」是同一份。"""
+    month = args.get("month")
+    hits, missing = pick_rows(settings, args, today)
+    if not hits:
+        raise ProductError("没有对得上的行，没法导出。先用 search_products 看看表里有什么，再换个条件或写 ids。")
+    query: dict[str, Any] = {"term": args["term"]} if args.get("term") else {"month": int(month) if month else today.month}
+    query |= {"ids": ",".join(r["id"] for r in hits), "note": str(args.get("note") or "")[:80]}
+    url = "/api/products/export?" + urlencode({k: v for k, v in query.items() if v})
+    return {"rows": len(hits), "names": [r["name"] for r in hits[:60]], "url": url,
+            **({"missing": missing} if missing else {}),
+            "how": f"在回复里原样写一个 Markdown 链接：[下载 Excel（{len(hits)} 行）]({url})。页面会把它显示成下载按钮；不要再把表格内容贴进回复。"}

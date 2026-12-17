@@ -38,7 +38,7 @@ AGENT_INFO: dict[str, dict[str, str]] = {
     "general-purpose": {"label": "临时助手", "short": "临时助手"},       # 内置角色，已停用
 }
 
-MAIN_AGENT_LABEL = "主研究员"
+MAIN_AGENT_LABEL = "小河豚"
 
 
 def skill_info(name: str | None) -> dict[str, str]:

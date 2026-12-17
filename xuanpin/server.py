@@ -10,6 +10,11 @@
     POST /api/sessions/{id}/rename      {title} 改名（空字符串恢复成第一个问题）
     POST /api/sessions/{id}/delete      删除：移到 output/trash/，可以找回
     GET  /api/rules                     选品规矩；POST {text} 加一条；POST /api/rules/{id}/delete 删一条
+    GET  /api/settings                  设置：模型 Key、TikHub Key 填没填（不回原文），和常用选项（模型、思考强度、成本上限）；
+                                        POST {deepseek_key?, tikhub_key?, options?} 保存，空字符串 = 清掉 / 恢复 .env
+    POST /api/settings/model/test       用现在的模型 Key 和地址发一个 8 个 token 的请求，看能不能用
+    POST /api/settings/model/test       用填好的模型 Key 发一个 8 个 token 的请求，看能不能用
+    POST /api/settings/tikhub/test      用填好的 Key 调一次 TikHub 账户信息（不计费），看能不能用、余额多少
     GET  /api/products                  选品表：?month=12 或 ?term=冬至，每行带八个条件的判断和背书
     GET  /api/products/export           导出 Excel：参数同上，再加 ids=a10,a46（不写就是全部）
     POST /api/products/{id}/confirm     agent 填的行核对过了；/discard 丢掉 agent 填的内容
@@ -24,8 +29,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import json
 import os
+import re
 import shutil
 from datetime import date
 from pathlib import Path
@@ -40,9 +47,14 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from .agent import SKILLS
+from .boards import BoardError, Boards
 from .catalog import MAIN_AGENT_LABEL, agent_info, skill_info
 from .config import PROJECT_ROOT, Settings, load_settings
+from .doctor import check_model
 from .guard import Access, Guard, session_cookie
+from .heritage import link_rows as heritage_items
+from .keys import OPTIONS, Keys, KeysError, Options
+from .heritage import load as heritage_load
 from .patrol import Patrol, WatchlistError
 from .products import ProductError, Products, condition_list
 from .products import page as product_page
@@ -51,6 +63,7 @@ from .season import Period, period_of
 from .sessions import SessionError, SessionManager
 from .sheets import export
 from .subagents import SUBAGENTS
+from .tools import social
 from .tools.attachments import AttachmentError, parse_upload
 
 WEB_DIR = PROJECT_ROOT / "web"
@@ -113,6 +126,7 @@ async def meta(request: Request) -> JSONResponse:
         "main_agent": MAIN_AGENT_LABEL,
         "models": {"main": settings.main_model, "sub": settings.sub_model},
         "has_key": bool(settings.deepseek_api_key),
+        "keys": _settings_status(request),
         "limits": _manager(request).limits(),
         "today": date.today().isoformat(),
         "conditions": condition_list(),
@@ -165,6 +179,31 @@ async def delete(request: Request) -> JSONResponse:
     return JSONResponse({"ok": True})
 
 
+def _board_sid(request: Request) -> str:
+    sid = request.path_params["sid"]
+    if not _manager(request).exists(sid):
+        raise SessionError(404, "找不到这个会话。")
+    return sid
+
+
+async def board(request: Request) -> JSONResponse:
+    """一个会话的无限画布。GET 读；POST {positions: {节点: [x, y]}, reset} 记下同事拖过的位置。"""
+    try:
+        sid = _board_sid(request)
+        boards = Boards(_manager(request).settings.output_dir)
+        if request.method == "GET":
+            return JSONResponse(boards.get(sid))
+        body = await _body(request)
+        positions = body.get("positions") or {}
+        if not isinstance(positions, dict):
+            raise SessionError(400, "positions 要写成 {节点编号: [x, y]}。")
+        return JSONResponse(boards.move(sid, positions, reset=bool(body.get("reset"))))
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+    except BoardError as exc:
+        return _error(400, str(exc))
+
+
 def _rules(request: Request) -> Rules:
     return Rules(_manager(request).settings.output_dir / "rules.json")
 
@@ -184,6 +223,11 @@ async def products(request: Request) -> JSONResponse:
         return _error(exc.status, exc.message)
 
 
+async def heritage(request: Request) -> JSONResponse:
+    rows = product_page(_manager(request).settings, period_of(date.today(), None, None), date.today())["rows"]
+    return JSONResponse({"items": heritage_items(heritage_load(), rows)})
+
+
 async def products_export(request: Request) -> Response:
     try:
         period = _period(request)
@@ -193,8 +237,9 @@ async def products_export(request: Request) -> Response:
     ids = [x for x in (request.query_params.get("ids") or "").split(",") if x]
     by_id = {r["id"]: r for r in data["rows"]}
     rows = [by_id[x] for x in ids if x in by_id] if ids else data["rows"]
+    note = re.sub(r"[\x00-\x1f]", "", request.query_params.get("note") or "")[:120]   # 页面上怎么筛的，写进标题行
     name = quote(f"选品表_{period.label.replace(' ', '')}_{date.today().isoformat()}.xlsx")
-    return Response(export(rows, data["conditions"], period.label),
+    return Response(export(rows, data["conditions"], period.label, note, date.today().isoformat()),
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}", "Cache-Control": "no-store"})
 
@@ -252,6 +297,71 @@ async def forget(request: Request) -> JSONResponse:
     except RuleError as exc:
         return _error(404, str(exc))
     return JSONResponse({"rules": _rules(request).all()})
+
+
+def _keys(request: Request) -> Keys:
+    return Keys(_manager(request).settings.output_dir / "keys.json")
+
+
+async def settings_view(request: Request) -> JSONResponse:
+    """改了马上生效：下一轮调研开始时读。"""
+    if request.method == "POST":
+        try:
+            body = await _body(request)
+            keys = _keys(request)
+            if "tikhub_key" in body:
+                keys.set_tikhub(str(body.get("tikhub_key") or ""))
+            if isinstance(body.get("options"), dict):
+                Options(_manager(request).settings.output_dir / "options.json").save(body["options"])
+            if "deepseek_key" in body:
+                keys.set_deepseek(str(body.get("deepseek_key") or ""))
+            _apply_page_settings(_manager(request))
+        except SessionError as exc:
+            return _error(exc.status, exc.message)
+        except KeysError as exc:
+            return _error(400, str(exc))
+    return JSONResponse(_settings_status(request))
+
+
+def _settings_status(request: Request) -> dict[str, Any]:
+    """Key 填没填（不回原文）、现在用的选项、.env 里的默认、哪几项是页面上改过的。"""
+    manager = _manager(request)
+    base = getattr(manager, "env_settings", manager.settings)
+    return {**_keys(request).status(),
+            "options": {name: getattr(manager.settings, name) for name in OPTIONS},
+            "defaults": {name: getattr(base, name) for name in OPTIONS},
+            "changed": sorted(Options(base.output_dir / "options.json").load())}
+
+
+def _apply_page_settings(manager: SessionManager) -> None:
+    """页面上填的 Key 和选项马上换进设置里：下一轮调研就用，不用重启。"""
+    base = getattr(manager, "env_settings", None)
+    if base is None:
+        base = manager.env_settings = manager.settings      # .env 里的原样；页面上改的盖在它上面
+    key = Keys(base.output_dir / "keys.json").deepseek()
+    manager.settings = dataclasses.replace(base, deepseek_api_key=key, **Options(base.output_dir / "options.json").load())
+
+
+async def model_test(request: Request) -> JSONResponse:
+    try:
+        await _body(request)
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+    check = await check_model(_manager(request).settings)
+    if check.level == "fail":
+        return _error(400, f"{check.detail}" + (f"。{check.fix}" if check.fix else ""))
+    return JSONResponse({"ok": True, "detail": check.detail})
+
+
+async def tikhub_test(request: Request) -> JSONResponse:
+    try:
+        await _body(request)
+    except SessionError as exc:
+        return _error(exc.status, exc.message)
+    try:
+        return JSONResponse(await social.account(_keys(request).tikhub(), transport=getattr(request.app.state, "tikhub_transport", None)))
+    except social.SocialError as exc:   # 人已经在设置页了，不用再叫他去设置里填
+        return _error(400, str(exc).replace("，请到页面左下角「设置」里重新填", "，请重新填").replace("：请同事到页面左下角「设置」里填，这次先用 WebSearch", ""))
 
 
 async def stop(request: Request) -> JSONResponse:
@@ -334,6 +444,8 @@ def create_app(settings: Settings | None = None, access: Access | None = None) -
     async def lifespan(app: Starlette):
         current = settings or load_settings()
         app.state.manager = SessionManager(current)
+        if settings is None:
+            _apply_page_settings(app.state.manager)   # 上次在页面上填过的 Key 和选项
         app.state.patrol = Patrol(current)
         app.state.patrol.start()         # 每天定时算提醒；今天还没跑过就补跑
         try:
@@ -357,10 +469,15 @@ ROUTES = [
     Route("/api/sessions/{sid}/stop", stop, methods=["POST"]),
     Route("/api/sessions/{sid}/rename", rename, methods=["POST"]),
     Route("/api/sessions/{sid}/delete", delete, methods=["POST"]),
+    Route("/api/sessions/{sid}/board", board, methods=["GET", "POST"]),
     Route("/api/rules", rules, methods=["GET", "POST"]),
     Route("/api/rules/{rid}/delete", forget, methods=["POST"]),
+    Route("/api/settings", settings_view, methods=["GET", "POST"]),
+    Route("/api/settings/tikhub/test", tikhub_test, methods=["POST"]),
+    Route("/api/settings/model/test", model_test, methods=["POST"]),
     Route("/api/products", products),
     Route("/api/products/export", products_export),
+    Route("/api/heritage", heritage),
     Route("/api/products/{rid}/confirm", products_review, methods=["POST"]),
     Route("/api/products/{rid}/discard", products_review, methods=["POST"]),
     Route("/api/patrol", patrol),

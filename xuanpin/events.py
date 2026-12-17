@@ -80,6 +80,10 @@ def tool_kind(name: str | None) -> str:
         return "credential"
     if name.endswith("save_products"):
         return "save_rows"
+    if name.endswith("export_excel"):
+        return "export"
+    if name.endswith("draw_board"):
+        return "board"
     if name.endswith("save_category_card"):         # 这个和下一个只在旧轨迹里有
         return "save_card"
     if name.endswith("push_card_to_feishu"):
@@ -88,6 +92,10 @@ def tool_kind(name: str | None) -> str:
         return "attachment"
     if name.endswith(("remember_rule", "forget_rule")):
         return "rule"
+    if name.endswith("search_social"):
+        return "social"
+    if name.endswith("read_comments"):
+        return "comments"
     return "tool"
 
 
@@ -114,6 +122,15 @@ def describe_tool(name: str, args: dict[str, Any]) -> tuple[str, str, str | None
         return kind, " · ".join(x for x in what if x) or "整张表", None
     if kind == "credential":
         return kind, "、".join(map(str, args.get("keywords") or [])), None
+    if kind == "export":
+        what = [str(args.get("note") or ""), str(args.get("keyword") or ""), str(args.get("category") or ""), *map(str, args.get("conditions") or [])]
+        ids = args.get("ids") or []
+        return kind, " · ".join(x for x in what if x) or (f"{len(ids)} 行" if ids else "整张表"), None
+    if kind == "board":
+        nodes = [n for n in args.get("nodes") or [] if isinstance(n, dict)]
+        what = [str(args.get("title") or ""), f"{len(nodes)} 个节点" if nodes else "", "摆上选品表" if args.get("products") else "",
+                f"删 {len(args.get('remove') or [])} 个" if args.get("remove") else "", "重画" if args.get("mode") == "replace" else ""]
+        return kind, " · ".join(x for x in what if x) or "画布", None
     if kind == "save_rows":
         rows = [r for r in args.get("rows") or [] if isinstance(r, dict)]
         names = [str(r["name"]) for r in rows if r.get("name")]
@@ -124,6 +141,11 @@ def describe_tool(name: str, args: dict[str, Any]) -> tuple[str, str, str | None
         return kind, "推送到飞书「待确认」表", None
     if kind == "rule":
         return kind, str(args.get("text") or f"删掉规矩 {args.get('id') or ''}"), None
+    if kind in ("social", "comments"):
+        where = {"xhs": "小红书", "douyin": "抖音"}.get(str(args.get("platform") or ""), str(args.get("platform") or ""))
+        what = args.get("keyword") if kind == "social" else args.get("target")
+        pages = args.get("pages") or 1
+        return kind, f"{where} · {what or ''}", f"读 {pages} 页" if kind == "comments" and pages != 1 else None
     if kind == "attachment":
         part = args.get("part") or 1
         return kind, str(args.get("path") or "").rsplit("/", 1)[-1], f"第 {part} 段" if part != 1 else None

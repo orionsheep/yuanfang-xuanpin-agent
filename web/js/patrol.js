@@ -49,7 +49,7 @@ function reminderRow(r) {
       r.action.label, ' →'));
 }
 
-export function patrolBox() {
+export function patrolBox(shown = SHOWN) {
   const p = ui.patrol;
   const head = h('div', { class: 'patrol-head' },
     h('h3', null, icon('bell', 16), '今日提醒'),
@@ -61,12 +61,12 @@ export function patrolBox() {
       h('p', { class: 'patrol-note' }, '每天按选品表算谁要上市、谁要下市、哪个节日快到了、产区天气有没有风险。用规则算的，不花模型的钱。点「重新算」跑一次。'));
   }
   const all = p.reminders;
-  const list = ui.patrolAll ? all : all.slice(0, SHOWN);
+  const list = ui.patrolAll ? all : all.slice(0, shown);
   return h('section', { class: 'patrol', 'aria-label': '今日提醒' }, head,
     ui.meta && p.date !== ui.meta.today && h('p', { class: 'patrol-note stale' }, `这是 ${p.date} 的结果，今天的还没算。`),
     all.length ? h('ul', { class: 'patrol-list' }, list.map(reminderRow)) : h('p', { class: 'patrol-note' }, '今天没有要提醒的。'),
-    all.length > SHOWN && h('button', { class: 'patrol-more', type: 'button', onclick: () => { ui.patrolAll = !ui.patrolAll; invalidate(); } },
-      ui.patrolAll ? '收起' : `还有 ${all.length - SHOWN} 条`),
+    all.length > shown && h('button', { class: 'patrol-more', type: 'button', onclick: () => { ui.patrolAll = !ui.patrolAll; invalidate(); } },
+      ui.patrolAll ? '收起' : `还有 ${all.length - shown} 条`),
     p.problems.length > 0 && h('p', { class: 'patrol-note' }, p.problems.join('；')));
 }
 

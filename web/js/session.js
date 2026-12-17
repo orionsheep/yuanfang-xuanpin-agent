@@ -126,9 +126,12 @@ export async function ask(prompt, files = []) {
   if (cur.id === null) return (await api('/api/sessions', body)).id;
   if (cur.replay) exitReplay();
   const id = cur.id;
+  const seen = cur.events.length;
   await api(`/api/sessions/${id}/messages`, body);
+  // 推送连着的话，这一轮的 turn_started 可能比接口的返回先到：那时问题已经记下了，不能再当「待发」显示，否则会出现两条
+  const started = cur.events.slice(seen).some((ev) => ev.type === 'turn_started');
   if (cur.id === id) {
-    cur.pending = prompt;
+    if (!started) cur.pending = prompt;
     cur.summary = { ...cur.summary, live: true, state: 'running' };
     if (!source) connect();
     invalidate();

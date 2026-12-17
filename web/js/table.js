@@ -16,6 +16,7 @@ export const sheet = {
   need: new Set(['season']),   // 必须满足的条件
   row: null,              // 点开的那一行
   wide: false,            // 显示原表的全部列
+  zoom: false,            // 放大看表：字大一号，上面的筛选收成一行，表占满
   rest: new Set(),        // 展开了的后排分组
   sure: false,            // 「丢掉」点了一下，等第二下
 };
@@ -125,7 +126,7 @@ Object.assign(actions, {
 });
 
 let sureTimer = 0;
-async function review(act) {
+export async function review(act) {
   const id = sheet.row;
   if (act === 'discard' && !sheet.sure) {      // 第一下只变成「确认丢掉」
     set({ sure: true });
@@ -152,18 +153,23 @@ function mount(el, key, render) {
   el.replaceChildren(...[render()].flat(Infinity).filter(Boolean));
 }
 
-function yearStrip(data, ax) {
+/** 月份一行：1～12 月按顺序排，本月带个点；节气放进下拉框，不再和月份挤在一起。 */
+function monthRow(data, ax) {
   const rows = data.rows.filter((r) => r.category === sheet.category);
   const per = (m) => rows.filter((r) => r.months.includes(m)).length;
-  const most = Math.max(1, ...ax.months.map(per));
-  const active = sheet.month || (sheet.term ? null : ax.months[0]);
-  return ax.months.map((m, i) => h('div', { class: `ys${m === active ? ' on' : ''}` },
-    h('button', { class: 'ys-m', type: 'button', 'aria-pressed': String(m === active), title: `${m} 月产地应季的${sheet.category}有 ${per(m)} 个`, onclick: () => set({ month: m, term: null }, true) },
-      h('b', null, `${m} 月`), h('span', null, per(m)), h('i', { style: { width: `${(per(m) / most) * 100}%` } })),
-    h('div', { class: 'ys-t' }, data.terms.filter((t) => t.month === m && (i > 0 || !t.past)).map((t) => h('button', {
-      type: 'button', 'aria-pressed': String(sheet.term === t.name), class: t.now ? 'now' : '', title: `${t.label}${t.now ? '，现在就是' : ''}`,
-      onclick: () => set({ term: t.name, month: null }, true),
-    }, t.name)))));
+  const now = ax.months[0];
+  const active = sheet.term ? null : sheet.month || now;
+  const months = h('div', { class: 'months' }, Array.from({ length: 12 }, (_, k) => k + 1).map((m) => h('button', {
+    type: 'button', class: m === now ? 'now' : '', 'aria-pressed': String(m === active),
+    title: `${m} 月产地应季的${sheet.category}有 ${per(m)} 个${m === now ? '（本月）' : ''}`, onclick: () => set({ month: m, term: null }, true),
+  }, h('b', null, `${m}月`), h('small', null, per(m)))));
+  const seen = new Set();
+  const terms = data.terms.filter((t) => !seen.has(t.name) && seen.add(t.name));
+  const pick = h('select', { class: 'term-pick', 'aria-label': '按节气看', title: '按节气看：那个节气前后产地应季的',
+    onchange: (e) => set({ term: e.target.value || null, month: null }, true) },
+  h('option', { value: '' }, '按节气…'),
+  terms.map((t) => h('option', { value: t.name, selected: sheet.term === t.name }, `${t.name} · ${t.label}${t.now ? '（现在）' : ''}`)));
+  return [h('span', { class: 'row-label' }, '月份'), months, pick];
 }
 
 function itemPicker(data) {
@@ -186,8 +192,8 @@ function chips(data, rows) {
     const on = sheet.need.has(c.key);
     const n = on ? rows.filter((r) => meets(r, need.filter((k) => k !== c.key))).length - all : rows.filter((r) => meets(r, [...need, c.key])).length;
     const label = c.key === 'season' ? `${data.period.label}${c.label}` : c.label;
-    return h('button', { class: 'cond', type: 'button', 'aria-pressed': String(on), title: c.hint, onclick: () => toggleNeed(c.key) },
-      icon(on ? 'check' : 'plus', 12), label, h('small', null, on ? `去掉多 ${n} 个` : n));
+    return h('button', { class: 'cond', type: 'button', 'aria-pressed': String(on), title: `${c.hint}\n${on ? `去掉这条能多看到 ${n} 个` : `加上这条剩 ${n} 个`}`, onclick: () => toggleNeed(c.key) },
+      on && icon('check', 12), label, !on && h('small', null, n));
   });
 }
 
@@ -211,8 +217,8 @@ function columns(data, ax) {
       { cls: 'c-text', head: '风味', cell: (r) => flavor(r) },
       ...(fruit ? MORE.map(([k, head]) => ({ cls: 'c-more', head, cell: (r) => taste(r)[k] || '' })) : []),
       ...[['points', '看点'], ['risk', '风险'], ['relay', '接档']].map(([k, head]) => ({ cls: 'c-text', head, cell: (r) => r[k] })),
-    ] : [{ cls: 'c-text', head: '风味和看点', cell: (r) => [
-      flavor(r) && h('p', null, flavor(r), taste(r).ratio && `，糖酸比 ${taste(r).ratio}`), h('small', { class: 'two', title: r.points }, r.points)] }]),
+    ] : sheet.zoom ? [{ cls: 'c-text', head: '风味和看点', cell: (r) => [
+      flavor(r) && h('p', null, flavor(r), taste(r).ratio && `，糖酸比 ${taste(r).ratio}`), h('small', { class: 'two', title: r.points }, r.points)] }] : []),
   ].filter(Boolean);
 }
 
@@ -238,6 +244,7 @@ export function createTable(root, side) {
   const modes = h('div', { class: 'seg', role: 'tablist', 'aria-label': '从哪里找起' }, [['season', '按时令找'], ['item', '按单品找']].map(([id, text]) => h('button', {
     type: 'button', role: 'tab', dataset: { mode: id }, onclick: () => setMode(id) }, text)));
   const kinds = h('div', { class: 'kinds', role: 'tablist', 'aria-label': '品类' });
+  const filters = h('p', { class: 'filters' });       // 放大时，上面的筛选收成这一行
   const field = h('input', { type: 'search', placeholder: '搜单品或产区，比如 红美人、菜心', 'aria-label': '搜单品或产区', oninput: () => search(field.value) });
   const picker = h('div', { class: 'picker-box' });
   const conds = h('div', { class: 'conds', role: 'group', 'aria-label': '必须满足的条件' });
@@ -251,12 +258,16 @@ export function createTable(root, side) {
   const key = h('p', { class: 'sheet-key' }, h('span', { class: 'mk yes' }, icon('check', 13)), '满足', h('span', { class: 'mk hint' }, '线索'), '有线索，不算数',
     h('span', { class: 'mk none' }, '—'), '查过，没有', h('span', { class: 'mk todo' }, '·'), '还没查');
   const nudge = h('div');
-  root.append(h('div', { class: 'sheet-top' }, nudge, h('div', { class: 'sheet-bar' }, modes, kinds, h('label', { class: 'find' }, icon('search', 15), field)), picker, conds, h('div', { class: 'sheet-sum' }, sum, tools)),
+  root.append(h('div', { class: 'sheet-top' }, nudge,
+    h('div', { class: 'sheet-bar' }, h('span', { class: 'row-label' }, '品类'), kinds, h('label', { class: 'find' }, icon('search', 15), field)),
+    h('div', { class: 'sheet-bar' }, h('span', { class: 'row-label' }, '找法'), modes),
+    picker, conds, filters, h('div', { class: 'sheet-sum' }, sum, tools)),
     h('div', { class: 'sheet-box' }, scroller, key));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.zoom && root.offsetParent) set({ zoom: false }); });
 
   function drawRows(data, ax, rows) {
     const cols = columns(data, ax);
-    mount(head, `${sheet.stamp}|${sheet.wide}|${sheet.category}`, () => h('tr', null, cols.map((c) => h('th', { class: c.cls, scope: 'col', title: c.title }, c.head))));
+    mount(head, `${sheet.stamp}|${sheet.wide}|${sheet.zoom}|${sheet.category}`, () => h('tr', null, cols.map((c) => h('th', { class: c.cls, scope: 'col', title: c.title }, c.head))));
     const items = [];
     for (const g of groupsOf(rows, ax)) {
       if (!g.rows.length) continue;
@@ -267,7 +278,7 @@ export function createTable(root, side) {
     const need = [...sheet.need].join();
     reconcile(body, items, {
       key: (it) => (it.group ? `g-${it.group.id}` : it.row.id),
-      version: (it) => (it.group ? `${it.group.title}|${it.group.rows.length}|${it.shut}|${cols.length}` : `${sheet.stamp}|${sheet.row === it.row.id}|${sheet.wide}|${need}`),
+      version: (it) => (it.group ? `${it.group.title}|${it.group.rows.length}|${it.shut}|${cols.length}` : `${sheet.stamp}|${sheet.row === it.row.id}|${sheet.wide}|${sheet.zoom}|${need}`),
       render: (it) => {
         if (it.group) {
           const { id, title, note: say, rows: inside, back } = it.group;
@@ -293,21 +304,30 @@ export function createTable(root, side) {
       onclick: () => set({ category: c, group: null, variety: null, row: null }) }, c, h('small', null, found.get(c) || 0))));
     picker.className = `picker-box ${sheet.mode}`;
     mount(picker, [sheet.mode, sheet.stamp, sheet.category, sheet.month, sheet.term, sheet.group, sheet.variety, sheet.mode === 'item' && sheet.query].join('|'),
-      () => (sheet.mode === 'season' ? yearStrip(data, ax) : itemPicker(data)));
+      () => (sheet.mode === 'season' ? monthRow(data, ax) : itemPicker(data)));
+    root.classList.toggle('zoom', sheet.zoom);
     const rows = scope();
     const need = [...sheet.need];
     const ids = (need.length ? rows.filter((r) => meets(r, need)) : rows).map((r) => r.id);
     const filter = [sheet.stamp, sheet.category, sheet.query, sheet.group, sheet.variety, sheet.mode, need.join()].join('|');
-    mount(conds, filter, () => [h('span', { class: 'conds-label' }, '必须满足'), chips(data, rows)]);
+    mount(conds, filter, () => [h('span', { class: 'row-label' }, '必须满足'), chips(data, rows)]);
+    const picked = data.conditions.filter((c) => sheet.need.has(c.key)).map((c) => c.label);
+    const scopeText = [sheet.category, sheet.mode === 'season' ? data.period.label : [sheet.group, sheet.variety].filter(Boolean).join(' · ') || '全部单品',
+      sheet.query.trim() && `搜「${sheet.query.trim()}」`, picked.length && `必须满足：${picked.join('、')}`].filter(Boolean).join(' · ');
+    mount(filters, `${filter}|${data.period.label}`, () => [h('b', null, '当前筛选'), scopeText]);
+    const exportNote = [sheet.mode === 'item' && [sheet.group, sheet.variety].filter(Boolean).join(' · '), sheet.query.trim() && `搜「${sheet.query.trim()}」`,
+      picked.length && `必须满足：${picked.join('、')}`].filter(Boolean).join(' · ');
     const near = need.length > 1 ? rows.filter((r) => need.filter((k) => r.checks[k].status !== 'yes').length === 1).length : 0;
     mount(sum, filter, () => (need.length ? [`${rows.length} 个里，`, h('b', null, `${ids.length} 个`), need.length > 1 ? `满足这 ${need.length} 条` : '满足', near > 0 && `，${near} 个只差 1 条`]
       : [h('b', null, `${rows.length} 个`), '单品产区，', sheet.mode === 'item' ? '按上市先后排' : '按满足几条排']));
     const when = sheet.term ? `term=${encodeURIComponent(sheet.term)}` : `month=${sheet.month || ax.months[0]}`;
-    mount(tools, `${filter}|${sheet.wide}|${when}`, () => [
+    mount(tools, `${filter}|${sheet.wide}|${sheet.zoom}|${when}`, () => [
       need.length > 0 && ids.length > 3 && h('button', { class: 'text-btn', type: 'button', onclick: () => actions.askAgent(
         `从选品表里满足「${data.conditions.filter((c) => sheet.need.has(c.key)).map((c) => c.label).join('、')}」的${sheet.category}里，给${data.period.label}搭一组 4～6 个的组合，说说每个为什么选、后面谁来接档。`) }, '让 agent 搭一组'),
       h('button', { class: 'text-btn', type: 'button', 'aria-pressed': String(sheet.wide), onclick: () => set({ wide: !sheet.wide }) }, sheet.wide ? '只看主要列' : '看全部列'),
-      ids.length > 0 && h('a', { class: 'export', href: `/api/products/export?${when}&ids=${ids.join(',')}`, download: '' }, icon('down', 14), `导出 Excel（${ids.length} 行）`),
+      h('button', { class: 'zoom-btn', type: 'button', 'aria-pressed': String(sheet.zoom), title: sheet.zoom ? '回到小字，筛选条件展开（Esc）' : '字放大，表占满页面',
+        onclick: () => set({ zoom: !sheet.zoom }) }, icon(sheet.zoom ? 'shrink' : 'expand', 14), sheet.zoom ? '缩小' : '放大看表'),
+      ids.length > 0 && h('a', { class: 'export', href: `/api/products/export?${when}&ids=${ids.join(',')}&note=${encodeURIComponent(exportNote)}`, download: '' }, icon('down', 14), `导出 Excel（${ids.length} 行）`),
     ]);
     const items = drawRows(data, ax, rows);
     table.hidden = !items.length;

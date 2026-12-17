@@ -10,6 +10,12 @@ import { createTable, loadTable, sheet } from './table.js';
 import { createTalk } from './talk.js';
 import { actions, invalidate, nextFrame, onDraw, prefs, ui } from './ui.js';
 import { loadPatrol } from './patrol.js';
+import { createCanvas, loadCanvas } from './canvas.js';
+import { createGraph, loadGraph } from './graph.js';
+import { bd, createBoard, loadBoard } from './board.js';
+import { fugu } from './fugu.js';
+
+const wide = window.matchMedia('(min-width: 1240px)');   // 和 styles.css 里的断点一致
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -19,6 +25,11 @@ const squad = createSquad($('squad'));
 const talk = createTalk($('talk-scroll'), $('talk-list'), $('to-latest'));
 const inspector = createInspector($('inspector'));
 const drawTable = createTable($('sheet-main'), $('sheet-side'));
+const drawCanvas = createCanvas($('canvas'));
+const drawGraph = createGraph($('graph'));
+const drawBoard = createBoard($('board'));
+const talkBox = document.querySelector('.talk');
+const composerEl = $('composer');   // 新调研页会把它挪进欢迎块里；欢迎块被拆掉时它也离开页面，按 id 就找不到了，所以先记住
 
 // ---------- 动作 ----------
 
@@ -58,6 +69,8 @@ Object.assign(actions, {
   go: (id) => go(id),
   /** 从选品表发起一次调研：开一个新会话，把问题填进输入框，人看过再发。 */
   askAgent(text) { go(null); nextFrame(() => actions.fillPrompt(text)); },
+  /** 画布上直接问小河豚：开新会话并马上发出去。 */
+  askNow(text) { go(null); nextFrame(() => { actions.fillPrompt(text); submit(); }); },
 });
 
 async function guard(work) {
@@ -76,9 +89,19 @@ const route = () => decodeURIComponent(location.hash.slice(1));
 
 /** 显示一页。看选品表时不关掉打开着的会话，回来还能接着看。 */
 function show(id, pending = '') {
-  Object.assign(ui, { rail: false, pane: 'stage', view: id === 'table' ? 'table' : 'talk' });
-  invalidate();
+  const boardSid = id.startsWith('board/') ? id.slice(6) : '';      // 一次调研的无限画布
+  const board = id === 'table' || id === 'canvas' || id === 'graph';
+  const next = board ? id : boardSid ? 'board' : 'talk';
+  const swap = () => { Object.assign(ui, { rail: false, pane: 'stage', view: next }); invalidate(); };
+  // 换页时用浏览器的视图过渡淡入淡出；不支持或要求少动效的就直接换
+  if (ui.view !== next && document.startViewTransition && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.startViewTransition(swap).ready.catch(() => {});
+  }
+  else swap();
   if (id === 'table') return loadTable();
+  if (id === 'canvas') return loadCanvas();
+  if (id === 'graph') return loadGraph();
+  if (boardSid) return loadBoard(boardSid);
   if (id !== 'new') return id === cur.id ? undefined : guard(() => openSession(id, pending));
   closeSession();
   nextFrame(() => input.focus());
@@ -91,17 +114,17 @@ function go(id, pending = '') {
   return show(id || 'new', pending);
 }
 
-window.addEventListener('popstate', () => show(route() || 'table'));
+window.addEventListener('popstate', () => show(route() || 'graph'));
 
 // ---------- 会话列表 ----------
 
 function drawRail() {
   const now = ui.view === 'talk' ? cur.id : null;
   $('nav-table').setAttribute('aria-current', String(ui.view === 'table'));
+  $('nav-canvas').setAttribute('aria-current', String(ui.view === 'canvas'));
+  $('nav-graph').setAttribute('aria-current', String(ui.view === 'graph'));
   const rows = [];
-  const samples = ui.sessions.filter((s) => s.sample);
   rows.push(...ui.sessions.filter((s) => !s.sample));
-  if (samples.length) rows.push({ id: 'samples', group: '示例' }, ...samples);
   reconcile($('rail-list'), rows, {
     key: (s) => s.id,
     version: (s) => (s.group ? s.group : [s.title, s.status, s.duration_ms, s.cards.length, s.rows.length, s.id === now].join('|')),
@@ -114,7 +137,7 @@ function drawRail() {
         s.rows.length > 0 ? h('span', { title: s.rows.join('、') }, `填表 ${s.rows.length} 行`) : s.cards.length > 0 && h('span', null, `品类卡 ${s.cards.length} 张`),
       ];
       return h('button', { class: 'session', type: 'button', 'aria-current': String(s.id === now), onclick: () => go(s.id) },
-        h('span', { class: 'session-title' }, s.title || '未命名'),
+        h('span', { class: 'session-title', title: s.title || '' }, s.title || '未命名'),
         h('span', { class: 'session-meta' }, s.status === 'running' && statusIcon('running'), meta));
     },
   });
@@ -165,6 +188,159 @@ $('rules-form').addEventListener('submit', (e) => {
     field.value = '';
   });
 });
+
+// ---------- 设置：单独的弹窗（模型、TikHub、成本上限） ----------
+
+const DEEPSEEK_URL = 'https://api.deepseek.com/anthropic';
+const OPTS = ['main_model', 'sub_model', 'effort', 'tikhub_calls', 'max_steps', 'max_running', 'daily_runs'];
+const dialog = $('settings-dialog');
+const sd = { provider: 'deepseek', busy: false, msg: {} };
+$('sd-close').append(icon('cross', 18));
+$('sd-fugu').append(fugu(64, 'happy', '小河豚'));
+
+/** 打开时按服务端现在用的值把表填好；没保存就关掉，下次重新填。 */
+function fillSettings() {
+  const k = ui.keys || {};
+  const o = k.options || {};
+  sd.provider = o.api_base_url && o.api_base_url !== DEEPSEEK_URL ? 'custom' : 'deepseek';
+  $('sd-base').value = sd.provider === 'custom' ? o.api_base_url : '';
+  for (const name of OPTS) $(`sd-${name}`).value = o[name] ?? '';
+  $('deepseek-input').value = '';
+  $('tikhub-input').value = '';
+  sd.msg = {};
+}
+
+function openSettings() {
+  if (dialog.open) return;
+  fillSettings();
+  dialog.showModal();
+  invalidate();
+  const d = ui.keys?.deepseek;
+  setTimeout(() => (d?.set ? $('sd-save') : $('deepseek-input')).focus(), 60);
+}
+actions.openSettings = openSettings;
+const closeSettings = () => dialog.close();
+$('sd-close').addEventListener('click', closeSettings);
+$('sd-cancel').addEventListener('click', closeSettings);
+dialog.addEventListener('click', (e) => { if (e.target === dialog) closeSettings(); });   // 点遮罩关掉
+dialog.addEventListener('close', invalidate);
+for (const b of dialog.querySelectorAll('[data-provider]')) b.addEventListener('click', () => {
+  sd.provider = b.dataset.provider;
+  if (sd.provider === 'custom') setTimeout(() => $('sd-base').focus(), 30);
+  invalidate();
+});
+
+const keyState = (k) => (k?.set ? `已填 · 末尾 ${k.tail}${k.source === 'env' ? ' · 来自 .env' : ''}` : '没填');
+
+function drawKey(name, k) {
+  setText($(`${name}-state`), keyState(k));
+  $(`${name}-state`).classList.toggle('on', Boolean(k?.set));
+  $(`${name}-input`).placeholder = k?.set ? '已填好；换一个就粘贴新的' : name === 'deepseek' ? '粘贴 sk- 开头的 Key' : '粘贴 API Key';
+  $(`${name}-test`).disabled = !k?.set || sd.busy;
+  $(`${name}-clear`).hidden = k?.source !== 'page';
+  const msg = $(`${name}-msg`);
+  setText(msg, sd.msg[name]?.text || '');
+  msg.classList.toggle('bad', sd.msg[name]?.ok === false);
+}
+
+function drawSettings() {
+  const t = ui.keys?.tikhub || { set: false };
+  const d = ui.keys?.deepseek || { set: Boolean(ui.meta?.has_key) };
+  const head = $('settings-toggle');
+  const key = `${t.set}|${d.set}`;
+  if (head._key !== key) {
+    head._key = key;
+    head.replaceChildren(icon('key', 16), h('span', null, '设置'), !d.set ? h('em', { class: 'need' }, '缺模型 Key') : t.set ? '' : h('em', null, '社媒未开'));
+    head.classList.toggle('need', !d.set);
+  }
+  if (!dialog.open) return;
+  for (const b of dialog.querySelectorAll('[data-provider]')) b.setAttribute('aria-checked', String(b.dataset.provider === sd.provider));
+  $('sd-base-row').hidden = sd.provider !== 'custom';
+  $('sd-apply').hidden = sd.provider === 'custom';
+  $('sd-model').classList.toggle('missing', !d.set);
+  drawKey('deepseek', d);
+  drawKey('tikhub', t);
+  $('sd-save').disabled = sd.busy;
+  $('sd-save').textContent = sd.busy ? '保存中…' : '保存';
+  const m = $('sd-msg');
+  setText(m, sd.msg.all?.text || '');
+  m.classList.toggle('bad', sd.msg.all?.ok === false);
+}
+
+/** 弹窗里的操作：结果写在弹窗里，不弹到顶部的错误条。 */
+async function keyWork(name, work) {
+  sd.busy = true;
+  invalidate();
+  try {
+    sd.msg = { ...sd.msg, [name]: await work() };
+  } catch (err) {
+    if (!err.quiet) sd.msg = { ...sd.msg, [name]: { ok: false, text: err.message } };
+  } finally {
+    sd.busy = false;
+    invalidate();
+  }
+}
+
+function balanceText(test) {
+  const n = Number(test.balance);
+  return test.balance === null || test.balance === undefined || test.balance === '' || Number.isNaN(n) ? '' : `，余额 $${n.toFixed(2)}`;
+}
+
+/** 模型 Key、选项换了：重新拿一次 meta，输入框和上限马上跟着变。 */
+async function refreshMeta() {
+  ui.meta = await api('/api/meta');
+  ui.keys = ui.meta.keys || ui.keys;
+  ui.limits = ui.meta.limits || ui.limits;
+}
+
+async function testModel() {
+  const test = await api('/api/settings/model/test', {}).catch((err) => ({ error: err.message }));
+  return test.error ? { ok: false, text: `测试没通过：${test.error}` } : { ok: true, text: `能用：${test.detail}。` };
+}
+async function testTikhub() {
+  const test = await api('/api/settings/tikhub/test', {}).catch((err) => ({ error: err.message }));
+  return test.error ? { ok: false, text: `测试没通过：${test.error}` } : { ok: true, text: `能用${balanceText(test)}。` };
+}
+
+$('sd-save').addEventListener('click', () => {
+  const body = { options: { api_base_url: sd.provider === 'custom' ? $('sd-base').value.trim() : '' } };
+  if (sd.provider === 'custom' && !body.options.api_base_url) { sd.msg = { all: { ok: false, text: '选了「自己的模型」，要填服务地址。' } }; invalidate(); return; }
+  for (const name of OPTS) body.options[name] = $(`sd-${name}`).value.trim();
+  const dk = $('deepseek-input').value.trim();
+  const tk = $('tikhub-input').value.trim();
+  if (dk) body.deepseek_key = dk;
+  if (tk) body.tikhub_key = tk;
+  keyWork('all', async () => {
+    ui.keys = await api('/api/settings', body);
+    $('deepseek-input').value = '';
+    $('tikhub-input').value = '';
+    await refreshMeta();
+    if (ui.keys.deepseek.set) sd.msg.deepseek = await testModel();   // 只发 8 个 token，换了地址或模型也能马上知道通不通
+    if (tk) sd.msg.tikhub = await testTikhub();
+    const bad = sd.msg.deepseek?.ok === false || sd.msg.tikhub?.ok === false;
+    if (!bad && ui.keys.deepseek.set) setTimeout(closeSettings, 900);
+    return { ok: !bad, text: bad ? '存好了，但有一项没测通，看上面。' : ui.keys.deepseek.set ? '存好了，下一轮调研起生效。' : '存好了。还差模型 Key。' };
+  });
+});
+$('sd-reset').addEventListener('click', () => {
+  for (const name of OPTS) $(`sd-${name}`).value = ui.keys?.defaults?.[name] ?? '';
+  sd.provider = (ui.keys?.defaults?.api_base_url || DEEPSEEK_URL) === DEEPSEEK_URL ? 'deepseek' : 'custom';
+  $('sd-base').value = sd.provider === 'custom' ? ui.keys.defaults.api_base_url : '';
+  sd.msg = { all: { ok: true, text: '已填回 .env 的值，点「保存」生效。' } };
+  invalidate();
+});
+$('deepseek-test').addEventListener('click', () => keyWork('deepseek', testModel));
+$('tikhub-test').addEventListener('click', () => keyWork('tikhub', testTikhub));
+$('deepseek-clear').addEventListener('click', () => keyWork('deepseek', async () => {
+  ui.keys = await api('/api/settings', { deepseek_key: '' });
+  await refreshMeta();
+  return { ok: true, text: ui.keys.deepseek.set ? '页面上填的清掉了，现在用的是 .env 里的。' : '清掉了，现在只能看已有的会话。' };
+}));
+$('tikhub-clear').addEventListener('click', () => keyWork('tikhub', async () => {
+  ui.keys = await api('/api/settings', { tikhub_key: '' });
+  return { ok: true, text: ui.keys.tikhub.set ? '页面上填的清掉了，现在用的是 .env 里的。' : '清掉了，调研不再搜社媒和评论区。' };
+}));
+$('settings-toggle').addEventListener('click', openSettings);
 
 // ---------- 顶栏 ----------
 
@@ -223,10 +399,14 @@ function drawTitle(title) {
 function drawActions() {
   const box = $('top-actions');
   const can = editable() && !ui.renaming;
-  const key = can ? String(ui.confirmDelete) : '';
+  const boardOf = ui.view === 'talk' && cur.id && !ui.renaming ? cur.id : '';     // 这次调研的无限画布：跑着的时候也能点进去看
+  const key = `${can ? String(ui.confirmDelete) : ''}|${boardOf}`;
   if (box._key === key) return;
   box._key = key;
-  box.replaceChildren(...(can ? [
+  box.replaceChildren(...(boardOf ? [
+    h('button', { class: 'top-act board-act', type: 'button', title: '打开这次调研的无限画布：让小河豚「画到画布上」，可以拖动、导出图片', onclick: () => go(`board/${boardOf}`) },
+      icon('canvas', 15), h('span', null, '无限画布')),
+  ] : []), ...(can ? [
     h('button', { class: 'top-act', type: 'button', title: '改名', onclick: () => { ui.renaming = true; invalidate(); } },
       icon('edit', 15), h('span', null, '改名')),
     h('button', { class: `top-act${ui.confirmDelete ? ' danger' : ''}`, type: 'button', title: '删除：移到 output/trash，可以找回', onclick: removeSession },
@@ -235,10 +415,10 @@ function drawActions() {
 }
 
 function drawTop() {
-  const onTable = ui.view === 'table';
+  const onTable = ui.view === 'table' || ui.view === 'canvas' || ui.view === 'graph' || ui.view === 'board';
   const first = cur.full.turns[0];
   const asked = first ? first.prompt : cur.pending || (cur.id === null ? '新调研' : '');
-  const title = onTable ? '选品表' : cur.summary && cur.summary.renamed ? cur.summary.title : asked;
+  const title = onTable ? ({ canvas: '时间画布', graph: '选品星图', board: '无限画布' }[ui.view] || '选品表') : cur.summary && cur.summary.renamed ? cur.summary.title : asked;
   drawTitle(title);
   drawActions();
   document.title = title && (onTable || cur.id) ? `${title}｜选品研究台` : '选品研究台';
@@ -259,7 +439,10 @@ function drawTop() {
     box.replaceChildren(...(status ? [status] : []));
   }
   app.classList.toggle('rail-open', ui.rail);
-  $('rail-toggle').setAttribute('aria-expanded', String(ui.rail));
+  app.classList.toggle('rail-hidden', ui.railHidden);
+  const shown = wide.matches ? !ui.railHidden : ui.rail;
+  $('rail-toggle').setAttribute('aria-expanded', String(shown));
+  $('rail-toggle').title = shown ? '收起左边列表' : '展开左边列表';
   app.dataset.pane = ui.pane;
   for (const b of $('pane-switch').children) b.setAttribute('aria-selected', String(b.dataset.pane === ui.pane));
   const alert = $('alert');
@@ -290,7 +473,7 @@ function mode() {
     return { button: stopping ? '正在停止' : '停止', icon: 'stopped', halt: true, off: stopping || Boolean(cur.pending), hint: '研究进行中，结束后可以接着追问' };
   }
   if (cur.id !== null && cur.summary && !cur.summary.can_continue) return { button: '新调研', icon: 'plus', locked: true, fresh: true, hint: cur.summary.sample ? '示例会话只能回放，点「新调研」提自己的问题' : '这个会话不能接着问，请新建一个调研' };
-  if (!ui.meta.has_key) return { button: '发送', icon: 'send', off: true, locked: true, hint: '还没配置 DEEPSEEK_API_KEY，目前只能看已有的会话' };
+  if (!ui.meta.has_key) return { button: '去填 Key', icon: 'key', setup: true, locked: true, hint: '还没填模型 Key：点右边「去填 Key」，填好就能开始调研' };
   return { button: '发送', icon: 'send', off: sending || !input.value.trim(), hint: cur.id === null ? '想找哪个单品、哪个时令？比如：菜心有哪些核心产区？' : '接着追问，比如：再查查别的产区' };
 }
 
@@ -343,6 +526,7 @@ function drawComposer() {
 }
 
 async function submit() {
+  if (mode().setup) { openSettings(); return; }
   const text = input.value.trim();
   if (!text || sending || mode().off || mode().halt) return;
   sending = true;
@@ -390,12 +574,23 @@ $('composer').addEventListener('drop', (e) => {
   addFiles([...e.dataTransfer.files]);
 });
 
+$('nav-graph').prepend(icon('graph', 17));
+$('nav-graph').addEventListener('click', () => go('graph'));
+$('nav-canvas').prepend(icon('canvas', 17));
+$('nav-canvas').addEventListener('click', () => go('canvas'));
 $('nav-table').prepend(icon('table', 17));
 $('nav-table').addEventListener('click', () => go('table'));
 $('new-session').prepend(icon('plus'));
 $('new-session').addEventListener('click', () => go(null));
 $('rail-toggle').append(icon('menu', 18));
-$('rail-toggle').addEventListener('click', () => { ui.rail = !ui.rail; invalidate(); });
+$('rail-toggle').addEventListener('click', () => {
+  if (wide.matches) {        // 宽屏：列表收起或展开，表和对话跟着变宽
+    ui.railHidden = !ui.railHidden;
+    try { localStorage.setItem('xuanpin-rail', ui.railHidden ? 'hidden' : 'shown'); } catch { /* 无痕模式存不了，不影响这次 */ }
+  } else ui.rail = !ui.rail;   // 窄屏：抽屉
+  invalidate();
+});
+wide.addEventListener('change', invalidate);
 $('scrim').addEventListener('click', () => { ui.rail = false; invalidate(); });
 for (const b of $('pane-switch').children) b.addEventListener('click', () => { ui.pane = b.dataset.pane; invalidate(); });
 
@@ -408,10 +603,10 @@ $('theme').addEventListener('click', () => {
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (ui.rail) { ui.rail = false; invalidate(); } else if (ui.view === 'table') { if (sheet.row) actions.pickRow(null); } else if (cur.replay) exitReplay();
+    if (ui.rail) { ui.rail = false; invalidate(); } else if (ui.view === 'table' || ui.view === 'canvas' || ui.view === 'graph') { if (sheet.row) actions.pickRow(null); } else if (cur.replay) exitReplay();
     return;
   }
-  if (ui.view === 'table' || e.key !== ' ' || e.target.closest('button, a, input, textarea, [role="slider"]')) return;
+  if (ui.view !== 'talk' || e.key !== ' ' || e.target.closest('button, a, input, textarea, [role="slider"]')) return;
   const turn = focusTurn(cur.full);
   if (!turn || !turn.agentIds.length || isRunning()) return;
   e.preventDefault();
@@ -442,17 +637,49 @@ $('gate').addEventListener('submit', async (e) => {
   }
 });
 
+// ---------- 小河豚和水波纹 ----------
+
+const mascot = fugu(40, 'idle', '小河豚');
+document.querySelector('.brand').prepend(mascot);
+function drawMascot() {
+  const busy = ui.view === 'talk' && isRunning();
+  mascot.dataset.state = busy ? 'busy' : 'idle';
+}
+
+// Material 的水波纹：按钮按下时从指尖扩散一圈
+const RIPPLE = '.new-btn, .send, .nav-btn, .session, .cv-pill, .cv-tabs button, .cv-chip, .cv-zoom button, .ask-btn, .export, .cond, .pr-go, .top-act, .icon-btn, .seg button';
+document.addEventListener('pointerdown', (e) => {
+  const host = e.target.closest(RIPPLE);
+  if (!host || host.disabled || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = host.getBoundingClientRect();
+  const size = Math.hypot(r.width, r.height) * 2;
+  host.classList.add('ripple-host');
+  const dot = h('span', { class: 'ripple', style: { width: `${size}px`, height: `${size}px`, left: `${e.clientX - r.left - size / 2}px`, top: `${e.clientY - r.top - size / 2}px` } });
+  host.append(dot);
+  dot.addEventListener('animationend', () => dot.remove());
+});
+
 // ---------- 启动 ----------
 
 onDraw(() => {
   drawGate();
+  drawMascot();
   drawTop();
   drawRail();
   drawRules();
+  drawSettings();
   drawUsage();
   if (ui.view === 'table') { drawTable(); return; }
+  if (ui.view === 'canvas') { drawCanvas(); return; }
+  if (ui.view === 'graph') { drawGraph(); return; }
+  if (ui.view === 'board') { drawBoard(); return; }
+  const fresh = cur.id === null && !cur.pending;          // 空的新调研：只留居中的输入框，小队和右栏等开问了再出来
+  app.dataset.fresh = String(fresh);
   squad.draw();
   talk.draw();
+  const slot = fresh && document.querySelector('.composer-slot');
+  if (slot && composerEl.parentNode !== slot) slot.append(composerEl);
+  else if (!slot && composerEl.parentNode !== talkBox) talkBox.append(composerEl);
   drawComposer();
   inspector.draw();
 });
@@ -470,12 +697,16 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 
 guard(async () => {
   const [meta, { sessions, limits, rules }] = await Promise.all([api('/api/meta'), api('/api/sessions')]);
-  Object.assign(ui, { meta, sessions, limits, rules: rules || [] });
+  Object.assign(ui, { meta, sessions, limits, rules: rules || [], keys: meta.keys || null });
   loadPatrol();
+  if (!meta.has_key && !sessionStorage.getItem('settings-shown')) {   // 还没填模型 Key：一打开就弹设置，同一个标签页只弹一次
+    sessionStorage.setItem('settings-shown', '1');
+    setTimeout(openSettings, 400);
+  }
   const want = route();
-  if (want === 'new' || sessions.some((s) => s.id === want)) await show(want);
+  if (want === 'new' || want === 'table' || want === 'canvas' || want === 'graph' || /^board\/[\w-]+$/.test(want) || sessions.some((s) => s.id === want)) await show(want);
   else {
-    history.replaceState(null, '', '#table');
-    await show('table');
+    history.replaceState(null, '', '#graph');
+    await show('graph');
   }
 });

@@ -217,16 +217,55 @@ def _evidence(check: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def export(rows: list[dict[str, Any]], conditions: list[dict[str, str]], period: str) -> bytes:
-    """按《水果分级》的列导出，后面接上八个条件和背书。一个品类一张表。"""
+TOP = 3      # 表头在第几行：上面两行是标题和说明
+SAME_COLS = 3   # 前三列（二级分类、品种、核心单品）相同的挨着放，合并成一格
+
+
+def _grouped(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """同一个二级分类、同一个品种、同一个单品的行挨在一起，顺序按第一次出现的先后。"""
+    order: dict[tuple[str, ...], int] = {}
+    for r in rows:
+        for depth in range(1, SAME_COLS + 1):
+            order.setdefault(_key(r, depth), len(order))
+    return sorted(rows, key=lambda r: tuple(order[_key(r, d)] for d in range(1, SAME_COLS + 1)))
+
+
+def _key(row: dict[str, Any], depth: int) -> tuple[str, ...]:
+    return tuple(str(row.get(k) or "") for k in ("group", "variety", "name")[:depth])
+
+
+def _merge_same(ws: Any, count: int) -> None:
+    """前三列上下相同的合并：「妮娜」只写一次，右边列出它的各个产区。左边一列不同，右边就不合并。"""
+    first, last = TOP + 1, TOP + count
+    breaks: set[int] = set()            # 在这些行前面断开
+    for col in range(1, SAME_COLS + 1):
+        start = first
+        for r in range(first + 1, last + 2):
+            same = r <= last and r not in breaks and ws.cell(r, col).value == ws.cell(start, col).value and ws.cell(r, col).value not in (None, "")
+            if same:
+                continue
+            breaks.add(r)
+            if r - 1 > start:
+                ws.merge_cells(start_row=start, start_column=col, end_row=r - 1, end_column=col)
+            start = r
+
+
+def export(rows: list[dict[str, Any]], conditions: list[dict[str, str]], period: str, note: str = "", today: str = "") -> bytes:
+    """按《水果分级》的列导出，后面接上八个条件和背书。一个品类一张表。
+    每张表最上面一行写这是什么（选品表、哪个时段、哪个品类、怎么筛的、哪天导的），第二行说明怎么看，第三行才是列名。"""
     book = Workbook()
     book.remove(book.active)
     for category in dict.fromkeys(r["category"] for r in rows):
         base, cells = (FRUIT, _fruit_cells) if category == "水果" else (OTHER, _other_cells)
         heads = [*base, (f"满足几条（{period}）", 10), *((c["label"], 28) for c in conditions), ("待核对", 30), ("来源", 24)]
         ws = book.create_sheet(category)
+        mine = _grouped([x for x in rows if x["category"] == category])
+        title = "　".join(x for x in (f"选品表 · {category}", f"{period}", note, f"共 {len(mine)} 行", f"导出于 {today}" if today else "") if x)
+        ws.append([title])
+        ws.append(["一行是一个「单品 × 产区」。八个条件：有 = 有来源可查（绿色格）；线索 = 有说法但不算数；没有 = 查过没有；没查 = 还没查。"
+                   "「满足几条」只在同一个品类里比，5 条以上值得细看。"])
         ws.append([h for h, _ in heads])
-        for r, row in enumerate((x for x in rows if x["category"] == category), 2):
+        for r, row in enumerate(mine, TOP + 1):
             pending = [*row.get("notes", []), *([] if row.get("confirmed", True) else ["agent 查的，还没人核对"])]
             ws.append([*cells(row), row["score"], *(_evidence(row["checks"][c["key"]]) for c in conditions), "\n".join(pending), row["source"]])
             for i, c in enumerate(conditions, len(base) + 2):
@@ -234,17 +273,30 @@ def export(rows: list[dict[str, Any]], conditions: list[dict[str, str]], period:
                     ws.cell(r, i).fill = _YES
             if category == "水果":
                 ws.cell(r, 10).number_format = "0.00%"
+        _merge_same(ws, len(mine))
         for i, (_, width) in enumerate(heads, 1):
             ws.column_dimensions[get_column_letter(i)].width = width
-        for line in ws.iter_rows():
+        for line in ws.iter_rows(min_row=TOP):
             for cell in line:
-                cell.border, cell.alignment = _LINE, Alignment(vertical="top", wrap_text=True)
+                cell.border, cell.alignment = _LINE, Alignment(vertical="center" if cell.column <= SAME_COLS else "top", wrap_text=True)
                 if cell.data_type == "f":         # 内容有一部分来自网页：等号开头的也只当文字，不当公式
                     cell.data_type = "s"
-        for cell in ws[1]:
+        for cell in ws[TOP]:
             cell.font, cell.fill = Font(bold=True, color="FFFFFF"), _HEAD
-        ws.freeze_panes = "D2"
-        ws.auto_filter.ref = ws.dimensions
+            cell.alignment = Alignment(vertical="center", horizontal="center", wrap_text=True)
+        ws.row_dimensions[TOP].height = 32
+        last = get_column_letter(len(heads))
+        ws.merge_cells(f"A1:{last}1")
+        ws.merge_cells(f"A2:{last}2")
+        ws["A1"].font = Font(bold=True, size=14)
+        ws["A1"].alignment = Alignment(vertical="center")
+        ws["A2"].font = Font(size=10, color="5F5E5A")
+        ws["A2"].alignment = Alignment(vertical="center", wrap_text=True)
+        ws.row_dimensions[1].height = 26
+        ws.row_dimensions[2].height = 30
+        ws.freeze_panes = f"D{TOP + 1}"
+        ws.auto_filter.ref = f"A{TOP}:{last}{ws.max_row}"
+        ws.print_title_rows = f"{TOP}:{TOP}"
     if not book.sheetnames:
         book.create_sheet("空")
     out = io.BytesIO()

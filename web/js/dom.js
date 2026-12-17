@@ -43,6 +43,9 @@ const ICONS = {
   save_rows: ['M20 12V5H4v14h8', 'M4 10h16M10 5v14', 'M18 15v6M15 18h6'],
   credential: ['M12 3a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z', 'M8.5 13.5L7 21l5-2.5 5 2.5-1.5-7.5'],
   skill: ['M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z', 'M5 17a3 3 0 0 1 3-3h11'],
+  social: ['M10 3L8 21M16 3l-2 18', 'M4 8.5h16M3.5 15.5h16'],
+  comments: ['M4 5h16v11H9l-5 4z', 'M8 9.5h8M8 12.5h5'],
+  key: ['M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M10.8 12.2L20 3M16 7l3 3M14 9l2 2'],
   team: ['M12 4v5M12 9H6v4M12 9h6v4M12 9v4', 'M4 13h4v5H4zM10 13h4v5h-4zM16 13h4v5h-4z'],
   thinking: ['M4 12h.01M9 12h.01M14 12h.01M19 12h.01'],
   text: ['M5 7h14M5 12h14M5 17h8'],
@@ -66,6 +69,12 @@ const ICONS = {
   attachment: ['M8 12.5l6.5-6.5a3 3 0 0 1 4.2 4.2L10 19a5 5 0 0 1-7-7l8-8'],
   bell: ['M6 16V11a6 6 0 0 1 12 0v5l2 2H4z', 'M10 21h4'],
   rule: ['M6 4h12v17l-6-4-6 4z'],
+  minus: ['M6 12h12'],
+  expand: ['M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'],
+  shrink: ['M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5'],
+  fit: ['M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'],
+  graph: ['M12 4.5a2 2 0 1 0 0 .01M5 17.5a2 2 0 1 0 0 .01M19 17.5a2 2 0 1 0 0 .01M12 12.5a1.6 1.6 0 1 0 0 .01M12 6.5v4.4M10.6 13.4l-4.2 3M13.4 13.4l4.2 3'],
+  canvas: ['M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z'],
 };
 
 export function icon(name, size = 16) {

@@ -71,7 +71,7 @@ export function createSquad(root) {
   const head = h('div', { class: 'playhead' });
   const roll = h('div', { class: 'roll-in' }, axisRow, grid, lanes, h('div', { class: 'plot over', 'aria-hidden': 'true' }, head));
   const legend = h('div', { class: 'legend' },
-    [['search', '搜索'], ['fetch', '读网页'], ['tool', '其他工具'], ['failed', '失败'], ['waiting', '主研究员在等'], ['skill', '加载剧本'], ['spawn', '派发'], ['save_rows', '填表']]
+    [['search', '搜索'], ['fetch', '读网页'], ['tool', '其他工具'], ['failed', '失败'], ['waiting', '小河豚在等'], ['skill', '加载剧本'], ['spawn', '派发'], ['save_rows', '填表']]
       .map(([cls, text]) => h('span', { class: cls }, h('i'), text)));
   const body = h('div', { class: 'squad-body', id: 'squad-body' }, h('div', { class: 'roll' }, roll), legend);
   root.append(h('div', { class: 'squad-head' }, h('h2', null, '研究小队'), rounds, sum,
@@ -136,7 +136,7 @@ export function createSquad(root) {
     const activity = status === 'running' ? mainActivity(state, turn)
       : [turn.agentIds.length && `派出 ${turn.agentIds.length} 位研究员`, filled && `填表 ${filled} 行`, saved && `存下 ${saved} 张品类卡`].filter(Boolean).join('，') || turnLabel(status);
     return {
-      id: `main-${turn.n}`, role: 'main', label: ui.meta ? ui.meta.main_agent : '主研究员', status, ts: turn.ts, spans, marks,
+      id: `main-${turn.n}`, role: 'main', label: ui.meta ? ui.meta.main_agent : '小河豚', status, ts: turn.ts, spans, marks,
       // 填表已经有标记，这几步只有失败了才画出来（后两个只在以前的会话里有）
       steps: turn.main.steps.filter((s) => !['save_rows', 'save_card', 'feishu'].includes(s.kind) || s.ok === false),
       stateText: status === 'running' ? '' : turnLabel(status), now: [activity],

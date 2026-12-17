@@ -1,7 +1,7 @@
 // 小型 Markdown 渲染器：标题、列表（可嵌套）、表格、引用、代码、分隔线、粗斜体、链接。
 // 直接建 DOM 节点，链接只认 http/https，所以内容里带的 HTML 或脚本不会生效。
 
-import { h } from './dom.js';
+import { h, icon } from './dom.js';
 
 const LIST = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
@@ -17,7 +17,13 @@ const INLINE = new RegExp([
 
 const unescape = (text) => text.replace(/\\([\\`*_{}[\]()#+\-.!|~>])/g, '$1');
 
+/** 小河豚导出的 Excel：站内的下载链接，显示成按钮。只认这一个地址，别的站内链接不放。 */
+const EXPORT = /^\/api\/products\/export\?[\w%=&,.+\-]*$/;
+const BOARD = /^#board\/[\w-]+$/;     // 这次调研的无限画布
+
 function link(url, children) {
+  if (EXPORT.test(url)) return h('a', { class: 'export talk-export', href: url, download: '' }, icon('down', 14), children);
+  if (BOARD.test(url)) return h('a', { class: 'export talk-export', href: url }, icon('canvas', 14), children);
   if (!/^https?:\/\//i.test(url)) return children;
   return h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, children);
 }

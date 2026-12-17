@@ -190,10 +190,11 @@ def test_agent_is_wired_up(tmp_path):
     from xuanpin.catalog import AGENT_INFO, SKILL_INFO
     from xuanpin.config import PROJECT_ROOT
     from xuanpin.subagents import SUBAGENTS
-    from xuanpin.tools import TOOL_NAMES
+    from xuanpin.tools import SOCIAL_TOOLS, TOOL_NAMES
 
     options = build_options(settings(tmp_path), trace="t1")
-    assert "醋要酸里带香" in options.system_prompt and set(TOOL_NAMES.values()) <= set(options.allowed_tools)
+    # 没填 TikHub Key 时不给社媒工具（test_social.py 测填了的情况）
+    assert "醋要酸里带香" in options.system_prompt and set(TOOL_NAMES.values()) - set(SOCIAL_TOOLS) <= set(options.allowed_tools)
     books = {p.parent.name: p.read_text() for p in (PROJECT_ROOT / ".claude" / "skills").glob("*/SKILL.md")}
     assert set(books) == set(SKILLS) and all(SKILL_INFO[s]["example"] for s in SKILLS) and set(SUBAGENTS) <= set(AGENT_INFO)
     known = set(SKILLS) | set(SUBAGENTS) | {n.rsplit("__", 1)[-1] for n in TOOL_NAMES.values()}
@@ -220,12 +221,13 @@ def test_export_never_writes_formulas(tmp_path):
     book = load_workbook(io.BytesIO(export(rows, [{"key": k, **v} for k, v in CONDITIONS.items()], period.label)))
     assert set(book.sheetnames) == {"水果", "蔬菜"}
     fruit = book["水果"]
-    heads = [c.value for c in fruit[1]]
+    assert "选品表 · 水果" in fruit["A1"].value and "12 月" in fruit["A1"].value   # 第一行是标题
+    heads = [c.value for c in fruit[3]]
     assert heads[:4] == ["大类", "单品", "品种", "核心产区"] or "核心产区" in heads
     assert "满足几条（12 月）" in heads and "国家地标" in heads
     assert all(c.data_type != "f" for ws in book for line in ws.iter_rows() for c in line)
     veg = book["蔬菜"]
-    assert any("还没人核对" in str(c.value) for c in veg[2])
+    assert any("还没人核对" in str(c.value) for c in veg[4])
 
 
 def test_routes(tmp_path):
@@ -236,7 +238,7 @@ def test_routes(tmp_path):
         assert client.get("/api/products?term=春分节").status_code == 400
         sheet = client.get("/api/products/export?month=12&ids=a46,a10")
         assert sheet.headers["content-type"].startswith("application/vnd.openxmlformats")
-        assert load_workbook(io.BytesIO(sheet.content))["水果"].max_row == 3
+        assert load_workbook(io.BytesIO(sheet.content))["水果"].max_row == 5
         assert client.post("/api/products/a46/confirm", json={}).status_code == 404       # 没有要核对的
         Products(tmp_path).save(NEW)
         rid = next(r["id"] for r in client.get("/api/products").json()["rows"] if r["name"] == "连州菜心")
@@ -252,3 +254,20 @@ def test_example_rows_are_copied_only_once(tmp_path):
     (out / "products.json").write_text("{}", encoding="utf-8")            # 用过以后就是自己的了
     assert not first_rows(out, sample) and (out / "products.json").read_text() == "{}"
     assert not first_rows(tmp_path / "other", tmp_path / "none.json")
+
+
+def test_agent_export_link(tmp_path):
+    from urllib.parse import parse_qs, urlparse
+
+    from xuanpin.tools.table import export_link
+    s = settings(tmp_path)
+    out = export_link(s, {"keyword": "草莓", "month": 12, "note": "草莓 产区"}, TODAY)
+    q = parse_qs(urlparse(out["url"]).query)
+    assert out["rows"] >= 1 and q["month"] == ["12"] and q["note"] == ["草莓 产区"] and out["url"] in out["how"]
+    picked = export_link(s, {"ids": ["a46", "nope"], "term": "冬至"}, TODAY)
+    assert picked["rows"] == 1 and picked["missing"] == ["nope"] and "term=" in picked["url"]
+    with pytest.raises(ProductError):
+        export_link(s, {"keyword": "没有这种东西"}, TODAY)
+    with TestClient(create_app(s, access=Access()), base_url="http://127.0.0.1:8765") as client:   # 链接真能下载
+        book = load_workbook(io.BytesIO(client.get(out["url"]).content))
+        assert "草莓 产区" in book.worksheets[0]["A1"].value

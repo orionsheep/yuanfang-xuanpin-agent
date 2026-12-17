@@ -16,6 +16,7 @@ from typing import Any, Iterator
 from claude_agent_sdk import ClaudeSDKClient
 
 from .agent import build_options
+from .boards import Boards
 from .config import PROJECT_ROOT, Settings
 from .events import Normalizer, summarize
 from .recorder import Recorder, dump, new_trace_path, now
@@ -303,9 +304,13 @@ class SessionManager:
                 "state": live.state if live else "closed", "can_continue": can_continue}
 
     def list(self) -> list[dict[str, Any]]:
-        rows = [self._summary(sid, path, sample) for sid, (path, sample) in self._files().items()]
+        # 只列真实会话；示例还能用链接直接打开，但不再占左边的列表
+        rows = [self._summary(sid, path, sample) for sid, (path, sample) in self._files().items() if not sample]
         rows = [r for r in rows if r["status"] != "empty"]
         return sorted(rows, key=lambda r: (r["sample"], -(r["started"] or 0)))
+
+    def exists(self, sid: str) -> bool:
+        return sid in self._files()
 
     def get(self, sid: str) -> dict[str, Any] | None:
         found = self._files().get(sid)
@@ -345,12 +350,14 @@ class SessionManager:
         uploads = self.settings.output_dir / "uploads" / sid
         if uploads.is_dir():
             uploads.replace(self.trash_dir / f"uploads-{sid}")
+        Boards(self.settings.output_dir).drop(sid, self.trash_dir)
         self.titles.drop(sid)
         self._cache.pop(sid, None)
 
     def limits(self) -> dict[str, int]:
         return {"today_runs": self.usage.count(), "daily_runs": self.settings.daily_runs,
-                "max_running": self.settings.max_running, "max_steps": self.settings.max_steps}
+                "max_running": self.settings.max_running, "max_steps": self.settings.max_steps,
+                "tikhub_calls": self.settings.tikhub_calls}
 
     def _admit(self) -> None:
         """开始新的一轮之前：同时在跑的不能太多，今天的次数没用完。照 AgentLand 的模型积分和共用进程上限。"""
