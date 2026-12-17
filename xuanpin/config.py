@@ -88,6 +88,10 @@ def agent_env(s: Settings) -> dict[str, str]:
         "CLAUDE_CODE_EFFORT_LEVEL": s.effort,
         "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "786432",
         "CLAUDE_CONFIG_DIR": str(s.agent_home),
+        # 网络断了或者模型服务卡住时，没动静就断开重来，不干等（默认要等 5～10 分钟）。
+        # 前一个管等响应头，DeepSeek 一两秒就给；后一个管写到一半不动了，最短只能设 10 秒
+        "API_TIMEOUT_MS": "60000",
+        "CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS": "30000",
         # 子 agent 一律在前台跑：放到后台的话，主 agent 不等报告就结束这一轮，调研结果会丢
         "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
         # 去掉内置的 general-purpose、Explore 等角色，只留 subagents.py 里的四位研究员

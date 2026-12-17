@@ -20,6 +20,9 @@ export function createState() {
 
 const emptyDraft = () => ({ text: '', thinking: '', tool: null, v: 0 });
 
+/** 主研究员的一段写完了，草稿清空：它一段一段写，这时草稿里只会有这一段，或者断线重来之前的半截。 */
+const dropDraft = (state) => { state.draft = { ...emptyDraft(), v: state.draft.v + 1 }; };
+
 const lane = () => ({ steps: [], rows: [], counts: { search: 0, fetch: 0, tool: 0, failed: 0 }, v: 0 });
 
 /** 并行的调用错开排到不同的行：放进第一条空着的行。 */
@@ -117,7 +120,7 @@ export function apply(state, ev) {
         agent.v += 1;
       } else {
         push(turn, ev.type, { text: ev.text });
-        state.draft = { ...state.draft, [ev.type]: '', v: state.draft.v + 1 };
+        dropDraft(state);
       }
       break;
 
@@ -143,7 +146,7 @@ export function apply(state, ev) {
       owner.v += 1;
       state.steps.set(ev.id, step);
       if (!agent) {
-        if (state.draft.tool && state.draft.tool.id === ev.id) state.draft = { ...state.draft, tool: null, v: state.draft.v + 1 };
+        dropDraft(state);
         push(turn, 'tool', { step });
       }
       break;
@@ -249,6 +252,17 @@ export function waitingSpans(state, turn) {
     spans.push([from, until === null && ends.includes(null) ? null : Math.min(until ?? Infinity, Math.max(...ends.filter(Boolean)))]);
   });
   return spans;
+}
+
+const QUIET = 12;       // 主研究员这么多秒没写出新内容，就说一声
+const RETRY = 30;       // 满这么多秒自动断开重来，和 config.py 的 CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS 一致
+
+/** 模型卡住时给人看的一句话。工具在跑、研究员在干活的时候没有新内容是正常的。 */
+export function stallNote(state, turn, now) {
+  if (turn.stopping || turn.main.steps.some((s) => s.endTs === null) || turn.agentIds.some((id) => state.agents.get(id).status === 'running')) return '';
+  const quiet = Math.floor((now - state.lastTs) / 1000);
+  if (quiet < QUIET) return '';
+  return quiet < RETRY ? `模型 ${quiet} 秒没动静了，满 ${RETRY} 秒会自动重来` : '刚才断了，正在重新生成，写完会一起出来';
 }
 
 /** 主 agent 此刻在做什么，时间轴和对话末尾的等待行共用。 */

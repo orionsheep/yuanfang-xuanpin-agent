@@ -7,7 +7,7 @@ import { mmss, niceStep } from './format.js';
 import { TOOL_VERB, statusIcon, stepTitle, turnLabel } from './labels.js';
 import { SPEEDS, agentStatus, cur, exitReplay, focusTurn, isRunning, nowTs, pause, seek, turnStatus } from './session.js';
 import { avatar } from './sprites.js';
-import { currentStep, isTool, mainActivity, waitingSpans } from './store.js';
+import { currentStep, filledRows, isTool, mainActivity, waitingSpans } from './store.js';
 import { actions, ui } from './ui.js';
 
 const DOMAINS = [60, 90, 120, 180, 240, 300, 420, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200];
@@ -132,8 +132,9 @@ export function createSquad(root) {
     const spans = waitingSpans(state, turn).map(([from, to], i) => ({ key: i, cls: 'wait', from, to, tip: '等研究员交回报告' }));
     const marks = mergeMarks(turn.marks);
     const saved = turn.items.filter((i) => i.type === 'card').length;
+    const filled = filledRows(state.fills.filter((f) => f.turn === turn.n)).length;
     const activity = status === 'running' ? mainActivity(state, turn)
-      : [turn.agentIds.length && `派出 ${turn.agentIds.length} 位研究员`, saved && `存下 ${saved} 张品类卡`].filter(Boolean).join('，') || turnLabel(status);
+      : [turn.agentIds.length && `派出 ${turn.agentIds.length} 位研究员`, filled && `填表 ${filled} 行`, saved && `存下 ${saved} 张品类卡`].filter(Boolean).join('，') || turnLabel(status);
     return {
       id: `main-${turn.n}`, role: 'main', label: ui.meta ? ui.meta.main_agent : '主研究员', status, ts: turn.ts, spans, marks,
       // 填表已经有标记，这几步只有失败了才画出来（后两个只在以前的会话里有）

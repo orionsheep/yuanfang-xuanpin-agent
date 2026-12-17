@@ -7,10 +7,10 @@ import { TOOL_VERB, agentLabel, statusText, stepTitle, turnLabel } from './label
 import { markdown } from './markdown.js';
 import { patrolBox, patrolVersion } from './patrol.js';
 import { scoreBox } from './row.js';
-import { agentStatus, cur, isRunning, turnStatus } from './session.js';
+import { agentStatus, cur, isRunning, nowTs, turnStatus } from './session.js';
 import { avatar, skillArt } from './sprites.js';
-import { mainActivity } from './store.js';
-import { actions, toggleOpen, ui } from './ui.js';
+import { mainActivity, stallNote } from './store.js';
+import { actions, invalidate, toggleOpen, ui } from './ui.js';
 
 const busyDots = () => h('span', { class: 'busy', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
 
@@ -102,6 +102,11 @@ function versionOf(item) {
   return [item.v, open, agents.join(), item.step ? item.step.v : ''].join('|');
 }
 
+function stall() {
+  const turn = cur.state.turns[cur.state.turns.length - 1];
+  return turn && turnStatus(turn) === 'running' ? stallNote(cur.state, turn, nowTs()) : '';
+}
+
 /** 正在生成、还没成为正式条目的内容。 */
 function draftRows() {
   const { state } = cur;
@@ -114,6 +119,7 @@ function draftRows() {
   }
   if (!turn || turnStatus(turn) !== 'running') return rows;
   const { draft } = state;
+  const note = stall();
   if (draft.text) {
     rows.push({
       id: 'draft-text', v: draft.text.length,
@@ -125,9 +131,9 @@ function draftRows() {
         return prev;
       },
     });
-    return rows;
+    if (!note) return rows;
   }
-  const text = mainActivity(state, turn);
+  const text = [mainActivity(state, turn), note].filter(Boolean).join('。');
   const tail = draft.tool || turn.stopping ? '' : draft.thinking.slice(-220);
   rows.push({
     id: 'wait', v: `${text}|${tail}`,
@@ -162,9 +168,12 @@ export function createTalk(scroller, list, latestBtn) {
   // 内容变高（图片、字体、展开）时如果本来就贴着底部，继续贴着
   new ResizeObserver(() => { if (pinned && cur.id !== null) toBottom(); }).observe(scroller);
 
+  let noted = '';
+
   function draw() {
     const { state } = cur;
     const rows = [];
+    noted = stall();
     if (cur.id === null && !cur.pending) rows.push({ id: `hello-${ui.meta ? 1 : 0}`, v: patrolVersion(), render: hello });
     for (const turn of state.turns) {
       for (const item of turn.items) {
@@ -192,5 +201,10 @@ export function createTalk(scroller, list, latestBtn) {
     track();   // 换到内容更短的会话时不会触发滚动事件，这里补一次
   }
 
-  return { draw, pin() { pinned = true; toBottom(); } };
+  /** 没有新事件时也会被叫到：卡住的提示要跟着秒数走。 */
+  function tick() {
+    if (cur.id !== null && stall() !== noted) invalidate();
+  }
+
+  return { draw, tick, pin() { pinned = true; toBottom(); } };
 }

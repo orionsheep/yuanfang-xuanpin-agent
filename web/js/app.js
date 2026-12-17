@@ -458,7 +458,11 @@ onDraw(() => {
 });
 
 // 运行中或回放时，时钟在走但不一定有新事件：只更新播放头和计时
-setInterval(() => { if (isRunning()) squad.tick(); }, 250);
+setInterval(() => {
+  if (!isRunning()) return;
+  squad.tick();
+  talk.tick();
+}, 250);
 
 // 推送只管当前会话。别的会话在跑时隔几秒取一次列表，切回这个页面时也取一次，状态才不会停在「进行中」
 setInterval(() => { if (!document.hidden && ui.sessions.some((s) => s.status === 'running' && s.id !== cur.id)) refreshSessions(); }, 4000);
