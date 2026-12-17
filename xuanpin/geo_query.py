@@ -102,6 +102,51 @@ def old_products(get: Get, pause: float = 1.0) -> list[dict[str, str]]:
     return out
 
 
+_LATIN = re.compile(r"^[A-Za-z][A-Za-z0-9'’.·\-]*|[A-Za-z][A-Za-z0-9'’.·\-]*(?:及图形?)?$")
+_HAN = re.compile(r"[\u3400-\u9fff]{2}")
+
+
+def one_name(raw: str) -> str:
+    """名单里的产品名常粘着别的：「东港草莓;DONGGANG;STRAWBERRY」「仙居鸡XIANJUCHICKEN」「宜章;宜章脐橙」「漳浦大葱漳浦县蔬菜出口协会」。"""
+    parts = [_LATIN.sub("", p).strip(" 、·-") for p in re.split(r"[;；,，]", raw)]
+    name = max((p for p in parts if _HAN.search(p)), key=len, default="")
+    if "协会" in name:
+        again = name.find(name[:2], 3)
+        name = next((p for p in (name[:again], name[again:]) if "协会" not in p), "") if again > 0 else ""
+        name = re.sub(r"(?<=.{3}).{2,3}[市县区]$", "", name)
+    return name[1:] if len(name) > 3 and name[0] == name[1] else name          # 「商商洛核桃」
+
+
+def unglue(name: str, known: set[str]) -> list[str]:
+    """几个名字粘成一串的拆开：「镇江香醋镇江香醋镇江陈醋」→ 镇江香醋、镇江陈醋。拆不全就当一个名字。"""
+    if not name:
+        return []
+    for cut in range(len(name) - 1, 2, -1):
+        if name[:cut].strip("、") in known:
+            rest = name[cut:].strip("、")
+            tail = [rest] if rest in known else unglue(rest, known)
+            if tail and all(t in known for t in tail):
+                return list(dict.fromkeys([name[:cut].strip("、"), *tail]))
+    return [name]
+
+
+def tidy(listed: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """把名单里乱写的产品名理顺，同一个产品的企业并到一起；只写了个地名的（「黄岩」「砀山」）不要。"""
+    clean: dict[str, dict[str, Any]] = {}
+
+    def add(name: str, got: dict[str, Any]) -> None:
+        entry = clean.setdefault(name, {"province": got["province"], "firms": []})
+        entry["firms"] = list(dict.fromkeys([*entry["firms"], *got["firms"]]))
+
+    once = [(one_name(raw), got) for raw, got in listed.items()]
+    known = {n for n, _ in once if len(n) >= 3}
+    for name, got in once:
+        for n in unglue(name, known):
+            add(n, got)
+    places = {n[:2] for n in clean if len(n) >= 4}
+    return {n: v for n, v in clean.items() if n not in places and n != "图形"}
+
+
 def users(get: Get, pause: float = 1.0) -> dict[str, dict[str, Any]]:
     """哪些企业在用专用标志：产品 → {province, firms}。"""
     out: dict[str, dict[str, Any]] = {}
@@ -113,5 +158,5 @@ def users(get: Get, pause: float = 1.0) -> dict[str, dict[str, Any]]:
             if name and firm:
                 entry = out.setdefault(name, {"province": str(r.get("province") or ""), "firms": {}})
                 entry["firms"][firm] = None            # 省份名可能同时带「省」和「区」，去重
-    return {name: {"province": e["province"], "firms": list(e["firms"])} for name, e in out.items()}
+    return tidy({name: {"province": e["province"], "firms": list(e["firms"])} for name, e in out.items()})
 

@@ -4,6 +4,7 @@ import io
 import zipfile
 
 from xuanpin.credentials import _panda_entry, geo_ref, geo_search, panda_search, stars_text
+from xuanpin import geo_query
 from xuanpin.geo_query import FIRMS_PAGE, approved
 from xuanpin.geo_register import KEEP_FIRMS, _attachment, _word_rows, add_agri, add_old, announcements, firm_rows, named_in_text, plain_name, product_rows
 
@@ -88,7 +89,7 @@ def test_older_marks_and_licensed_firms_are_added():
     assert (by["赣南脐橙"]["date"], by["赣南脐橙"]["province"]) == ("2005", "江西省") and geo_ref(by["赣南脐橙"]) == "原质检总局 2005年第9号公告"
     assert by["赣南脐橙"]["firms"][0] == "新获准的公司" and len(by["赣南脐橙"]["firms"]) == KEEP_FIRMS and by["赣南脐橙"]["firm_count"] == 21
     assert by["连州菜心"]["number"] == "632"           # 后来重新认定过的，以新的公告为准
-    assert by["会理石榴"]["date"] == "2013" and by["镇江香醋"]["url"] == FIRMS_PAGE and "没查到批准公告" in geo_ref(by["镇江香醋"])
+    assert by["会理石榴"]["date"] == "2013" and by["镇江香醋"]["url"] == FIRMS_PAGE and "没写批准年份" in geo_ref(by["镇江香醋"])
 
 
 def test_lookup():
@@ -103,3 +104,12 @@ def test_panda_entry():
     e = _panda_entry({"productName": "秦星猕猴桃（翠香）", "pickingTime": "9月,10月,13月", "level": "三星，极佳(Outstanding)", "eategory": "猕猴桃",
                       "area": "陕西", "filePath": "/p/1.html"}, "周至县某合作社")
     assert (e["brand"], e["variety"], e["stars"], e["months"], e["category"]) == ("秦星猕猴桃", "翠香", 3, [9, 10], "水果")
+
+
+def test_messy_names_in_the_company_list_are_cleaned():
+    assert [geo_query.one_name(x) for x in ("东港草莓;DONGGANG;STRAWBERRY", "仙居鸡XIANJUCHICKEN", "宜章;宜章脐橙", "漳浦大葱漳浦县蔬菜出口协会", "南汇8424西瓜", "false")] \
+        == ["东港草莓", "仙居鸡", "宜章脐橙", "漳浦大葱", "南汇8424西瓜", ""]
+    listed = {"镇江香醋": ["甲"], "镇江陈醋": ["乙"], "镇江香醋镇江香醋镇江陈醋": ["丙"], "黄岩": ["丁"], "黄岩蜜桔": ["戊"]}
+    clean = geo_query.tidy({n: {"province": "江苏省", "firms": f} for n, f in listed.items()})
+    assert clean["镇江香醋"]["firms"] == ["甲", "丙"] and clean["镇江陈醋"]["firms"] == ["乙", "丙"]
+    assert "黄岩" not in clean and "黄岩蜜桔" in clean          # 只写了个地名的不是产品

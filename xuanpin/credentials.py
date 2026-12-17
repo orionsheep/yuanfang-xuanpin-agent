@@ -118,6 +118,11 @@ def _load(path: Path) -> dict[str, Any]:
         return {"items": []}
 
 
+def registers() -> tuple[int, int]:
+    """两份名录各有多少条：国家地标、熊猫指南。"""
+    return len(_load(GEO_PATH)["items"]), len(_load(PANDA_PATH)["items"])
+
+
 def _save(path: Path, items: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = ",\n".join(json.dumps(e, ensure_ascii=False) for e in items)
@@ -154,7 +159,7 @@ def geo_ref(entry: dict[str, Any]) -> str:
     """出处：哪个部门、哪一号。"""
     number = entry["number"]
     if not number:
-        return "国家知识产权局的专用标志企业名单里有，没查到批准公告"
+        return "国家知识产权局专用标志企业名单（上面没写批准年份）"
     if number.startswith("质检总局"):
         return f"原{number}公告"
     return f"农业农村部登记 {number}" if number.startswith("AGI") else f"国家知识产权局公告第 {number} 号"
@@ -173,7 +178,8 @@ def geo_search(keyword: str, province: str = "", path: Path = GEO_PATH) -> list[
         if province and e["province"] and not e["province"].startswith(province[:2]):
             continue
         hits.append((in_name, e))
-    return [e for _, e in sorted(hits, key=lambda h: (-h[0], len(h[1]["name"])))]
+    # 名字正好一样的最前；其余按获准使用的企业多少排，多的一般名气也大
+    return [e for _, e in sorted(hits, key=lambda h: (-h[0], h[1]["name"] not in words, -h[1].get("firm_count", 0), len(h[1]["name"])))]
 
 
 def main() -> None:

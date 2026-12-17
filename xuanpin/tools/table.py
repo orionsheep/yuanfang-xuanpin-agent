@@ -6,13 +6,13 @@ from datetime import date
 from typing import Any
 
 from ..config import Settings
-from ..credentials import geo_ref, geo_search, panda_search, stars_text
+from ..credentials import geo_ref, geo_search, panda_search, registers, stars_text
 from ..products import CATEGORIES, CONDITIONS, STATUS_WORDS, TYPE_WORDS, ProductError, Products, brief, search, table
 from ..season import TERMS, period_of
 
 MAX_ROWS = 40          # 一次最多给模型看这么多行
 MAX_SAVE = 12          # 一次最多填这么多行
-MAX_HITS = 12          # 每个关键词最多给这么多条地标、这么多条熊猫指南
+MAX_HITS = 16          # 每个关键词最多给这么多条地标、这么多条熊猫指南
 
 SEARCH_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -121,7 +121,8 @@ def lookup(args: dict[str, Any]) -> str:
     words = [str(w).strip() for w in args.get("keywords") or [] if str(w).strip()]
     if not words:
         raise ProductError("keywords 不能是空的。")
-    out = ["这是两份完整的名录：国家地理标志 4300 多个、熊猫指南 2026 榜单 477 个。这里没有，就是没有。"]
+    geo, panda = registers()
+    out = [f"这是两份完整的名录：国家地理标志 {geo} 个、熊猫指南 2026 榜单 {panda} 个。这里没有，就是没有。"]
     for word in words[:8]:
         for title, hits, line in (("国家地标", geo_search(word), _geo_line), ("熊猫指南", panda_search(word), _panda_line)):
             if not hits:
