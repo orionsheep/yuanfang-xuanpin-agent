@@ -8,27 +8,34 @@ const ART = {
   // 草莓：主研究员
   berry: ['....TTTT....', '.TTTTTTTTTT.', '...TTRRTT...', '..RRRRRRRR..', '.RRYRRRRYRR.', '.RRRRYRRRRR.',
     '.RRRRRRRYRR.', '..RYRRRRRR..', '..RRRRYRRR..', '...RRRRRR...', '....RRRR....', '.....RR.....'],
-  // 地图标记：产区地标
+  // 地图标记：核心产区
   pin: ['....RRRR....', '...RRRRRR...', '..RRRWWRRR..', '..RRWWWWRR..', '..RRWWWWRR..', '..RRRWWRRR..',
     '...RRRRRR...', '....RRRR....', '.KK..RR..KK.', 'K....RR....K', 'K..........K', '.KKKKKKKKKK.'],
-  // 带心的气泡：口碑舆情
+  // 带心的气泡：口碑口味
   bubble: ['.KKKKKKKKKK.', 'KWWWWWWWWWWK', 'KWWRRWWRRWWK', 'KWRRRRRRRRWK', 'KWRRRRRRRRWK', 'KWWRRRRRRWWK',
     'KWWWRRRRWWWK', 'KWWWWRRWWWWK', 'KWWWWWWWWWWK', '.KKKWKKKKKK.', '...KWK......', '...KK.......'],
-  // 柱状图：批发行情
+  // 柱状图：批发行情（旧）
   chart: ['K...........', 'K........RR.', 'K........RR.', 'K........RR.', 'K.....YY.RR.', 'K.....YY.RR.',
     'K.....YY.RR.', 'K..TT.YY.RR.', 'K..TT.YY.RR.', 'K..TT.YY.RR.', 'K..TT.YY.RR.', 'KKKKKKKKKKKK'],
   // 日历：上市窗口
   calendar: ['..K......K..', '.KKKKKKKKKK.', 'KRRRRRRRRRRK', 'KRRRRRRRRRRK', 'KKKKKKKKKKKK', 'KWWWWWWWWWWK',
     'KWKKWKKWKKWK', 'KWWWWWWWWWWK', 'KWKKWRRWKKWK', 'KWWWWRRWWWWK', 'KWWWWWWWWWWK', '.KKKKKKKKKK.'],
-  // 放大镜：新品调研
+  // 放大镜：新品调研（旧）
   lens: ['..YYYYY.....', '.YWWWWWY....', 'YWWWWWWWY...', 'YWWWWWWWY...', 'YWWWWWWWY...', 'YWWWWWWWY...',
     '.YWWWWWY....', '..YYYYYYy...', '.......yyy..', '........yyy.', '.........yyy', '..........yy'],
+  // 奖牌：背书和供应商
+  medal: ['.RR......RR.', '.RRR....RRR.', '..RRR..RRR..', '...RRRRRR...', '....YYYY....', '..YYYYYYYY..',
+    '..YYyyyyYY..', '.YYyyYYyyYY.', '.YYyyYYyyYY.', '..YYyyyyYY..', '..YYYYYYYY..', '....YYYY....'],
+  // 表格：按单品出表
+  grid: ['KKKKKKKKKKKK', 'KTTTTTTTTTTK', 'KTTTTTTTTTTK', 'KKKKKKKKKKKK', 'KRRWKWWWWWWK', 'KRRWKWWWWWWK',
+    'KKKKKKKKKKKK', 'KYYWKWWWWWWK', 'KYYWKWWWWWWK', 'KKKKKKKKKKKK', 'KWWWKWWWWWWK', 'KKKKKKKKKKKK'],
   star: ['.....YY.....', '.....YY.....', '....YYYY....', 'YYYYYYYYYYYY', '.YYYYYYYYYY.', '..YYYYYYYY..',
     '...YYYYYY...', '...YYYYYY...', '..YYYYYYYY..', '..YYYyyYYY..', '.YYy....yYY.', '.y........y.'],
 };
 
-const ROLE_ART = { main: 'berry', 'origin-researcher': 'pin', 'sentiment-analyst': 'bubble', 'market-watcher': 'chart', 'window-scout': 'calendar' };
-const SKILL_ART = { 'new-product-research': 'lens', 'season-window-patrol': 'calendar', 'sentiment-analysis': 'bubble', 'market-watch': 'chart' };
+const ROLE_ART = { main: 'berry', 'origin-researcher': 'pin', 'credential-researcher': 'medal', 'sentiment-analyst': 'bubble', 'window-scout': 'calendar', 'market-watcher': 'chart' };
+const SKILL_ART = { 'product-table': 'grid', 'season-picks': 'calendar', 'credential-check': 'medal', 'sentiment-analysis': 'bubble',
+  'new-product-research': 'lens', 'season-window-patrol': 'calendar', 'market-watch': 'chart' };
 
 /** 每种颜色合成一条 path，一行里相邻的同色格子并成一段。size 最好是 12 或 6 的倍数，格子才不会发虚。 */
 function sprite(name, size) {

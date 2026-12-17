@@ -1,4 +1,4 @@
-// 右栏：品类卡、研究员明细、来源。没点过标签时自动跟着进展切换。
+// 右栏：结果（填进表的行，旧会话是品类卡）、研究员明细、来源。没点过标签时自动跟着进展切换。
 
 import { cardView, writingRow } from './card.js';
 import { h, icon, reconcile, setText } from './dom.js';
@@ -6,6 +6,7 @@ import { compact, duration, host, mmss, splitVariety, urlKey } from './format.js
 import { TOOL_VERB, agentLabel, statusIcon, stepTitle } from './labels.js';
 import { markdown } from './markdown.js';
 import { parsePartial } from './partial-json.js';
+import { resultDraft, resultView } from './result.js';
 import { agentStatus, cur, focusTurn, turnStatus } from './session.js';
 import { KINDS, collectSources } from './sources.js';
 import { avatar } from './sprites.js';
@@ -24,17 +25,19 @@ function mount(el, key, render) {
   el.scrollTop = same ? scrollTop : 0;
 }
 
-function writingCard() {
+/** 主研究员正在写的那一份：填表，或者旧会话里的品类卡。 */
+function writingResult() {
   const { tool } = cur.state.draft;
-  return tool && tool.tool === 'save_card' ? tool : null;
+  return tool && ['save_rows', 'save_card'].includes(tool.tool) ? tool : null;
 }
 
 function autoTab(state) {
   const turn = state.turns[state.turns.length - 1];
-  if (!turn) return 'card';
-  if (writingCard() || state.cards.some((c) => c.turn === turn.n)) return 'card';
+  if (!turn) return 'result';
+  const done = [...state.fills, ...state.cards];
+  if (writingResult() || done.some((x) => x.turn === turn.n)) return 'result';
   if (turn.agentIds.length && turnStatus(turn) === 'running') return 'agent';
-  return !state.cards.length && state.agents.size ? 'agent' : 'card';
+  return !done.length && state.agents.size ? 'agent' : 'result';
 }
 
 export const currentTab = () => ui.tab || autoTab(cur.state);
@@ -47,19 +50,29 @@ export function currentAgent() {
   return (turn && turn.agentIds[0]) || null;
 }
 
-// ---------- 品类卡 ----------
+// ---------- 结果 ----------
 
-function drawCard(panel) {
-  const { cards } = cur.state;
-  const writing = writingCard();
+function drawResult(panel) {
+  const { fills, cards } = cur.state;
+  const writing = writingResult();
+  if (writing && writing.tool === 'save_rows') {
+    const near = panel._key && panel._key.startsWith('fill¦') && panel.scrollHeight - panel.scrollTop - panel.clientHeight > 60;
+    mount(panel, `fill¦${writing.json.length}`, () => resultDraft(parsePartial(writing.json) || {}, writing.json.length));
+    if (!near) panel.scrollTop = panel.scrollHeight;      // 跟着写到的地方走；往回翻了就不跟
+    return;
+  }
   if (writing) {
     mount(panel, `draft¦${writing.json.length}`, () => [writingRow(writing.json.length), cardView(parsePartial(writing.json) || {}, { draft: true })]);
     return;
   }
+  if (fills.length) {
+    mount(panel, `${cur.id}/fills¦${fills.length}`, () => resultView(fills));
+    return;
+  }
   if (!cards.length) {
     const running = cur.state.turns.some((t) => turnStatus(t) === 'running');
-    mount(panel, `empty¦${running}`, () => h('div', { class: 'empty' }, h('strong', null, '还没有品类卡'),
-      running ? '研究员的报告汇总之后，结论会整理成一张品类卡放在这里。' : '让它「调研」一个具体品种，就会产出一张品类卡：产区、窗口、口碑、行情、风险和推荐指数。'));
+    mount(panel, `empty¦${running}`, () => h('div', { class: 'empty' }, h('strong', null, running ? '还没填表' : '这次没有填表'),
+      running ? '研究员的报告汇总之后，查到的产区会一行行填进选品表，也列在这里。' : '问一个单品有哪些产区，或者让它给表里的行补查背书，查到的内容会列在这里，同时填进选品表。'));
     return;
   }
   const index = ui.card !== null && cards[ui.card] ? ui.card : mainCard(cards);
@@ -103,7 +116,7 @@ function stepRow(step, t0) {
   const tool = isTool(step);
   const open = ui.open.has(step.id);
   const what = tool ? stepTitle(cur.state, step) : step.text.replace(/\s+/g, ' ').slice(0, 120);
-  const kind = step.kind === 'save_card' || step.kind === 'feishu' ? 'tool' : step.kind;
+  const kind = ['search', 'fetch', 'weather', 'text', 'thinking'].includes(step.kind) ? step.kind : 'tool';
   const took = !tool ? '' : step.endTs === null ? h('i', { class: 'dot live' }) : step.ok === false ? '失败' : `${((step.endTs - step.ts) / 1000).toFixed(1)} 秒`;
   return h('div', { class: `step ${kind}${tool ? '' : ' quiet'}${step.ok === false ? ' failed' : ''}${ui.step === step.id ? ' target' : ''}`, dataset: { step: step.id } },
     h('button', { type: 'button', 'aria-expanded': String(open), title: tool ? `${TOOL_VERB[step.kind] || step.name}：${step.label}` : undefined, onclick: () => toggleOpen(step.id) },
@@ -192,12 +205,12 @@ function createAgentPanel(panel) {
 
 function drawSources(panel) {
   const { state } = cur;
-  let version = state.cards.length;
+  let version = state.cards.length + state.fills.length;
   for (const a of state.agents.values()) version += a.counts.fetch * 1000 + (a.endTs ? 1 : 0);
   const done = [...state.steps.values()].filter((s) => s.endTs !== null).length;
   mount(panel, `${cur.id}/sources¦${version}|${done}`, () => {
     const rows = collectSources(state);
-    if (!rows.length) return h('div', { class: 'empty' }, h('strong', null, '还没有来源'), '研究员读过的网页和品类卡引用的出处会列在这里。');
+    if (!rows.length) return h('div', { class: 'empty' }, h('strong', null, '还没有来源'), '研究员读过的网页、填进表里的出处会列在这里。');
     const count = (kind) => rows.filter((r) => r.kind === kind).length;
     const row = (r) => {
       const { label } = KINDS.find((k) => k.id === r.kind);
@@ -213,7 +226,7 @@ function drawSources(panel) {
         h('div', { class: 'mix-bar', 'aria-hidden': 'true' }, KINDS.filter((k) => count(k.id)).map((k) => h('i', { class: `k-${k.id}`, style: { 'flex-grow': count(k.id) } }))),
         h('div', { class: 'mix-key num' }, KINDS.map((k) => h('span', null, h('i', { class: `k-${k.id}` }), `${k.label} ${count(k.id)}`))),
         h('p', { class: 'muted' }, '按域名粗分，只帮你判断先看哪条。')),
-      group('品类卡引用', sorted.filter((r) => r.cited)),
+      group(state.fills.length ? '填进了选品表' : '品类卡引用', sorted.filter((r) => r.cited)),
       group('研究员读过、没有引用', sorted.filter((r) => !r.cited)),
     ];
   });
@@ -222,7 +235,7 @@ function drawSources(panel) {
 // ---------- 标签栏 ----------
 
 export function createInspector(root) {
-  const TABS = [['card', '品类卡'], ['agent', '研究员'], ['sources', '来源']];
+  const TABS = [['result', '结果'], ['agent', '研究员'], ['sources', '来源']];
   const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': '调研产出' }, TABS.map(([id, text]) => h('button', {
     type: 'button', role: 'tab', id: `tab-${id}`, 'aria-controls': `panel-${id}`, dataset: { tab: id }, onclick: () => actions.setTab(id),
   }, text, h('span', { class: 'count' }))));
@@ -237,16 +250,14 @@ export function createInspector(root) {
   const panels = Object.fromEntries(TABS.map(([id]) => [id, h('div', { class: 'panel', role: 'tabpanel', id: `panel-${id}`, 'aria-labelledby': `tab-${id}`, tabindex: '0' })]));
   root.append(tabs, ...Object.values(panels));
   const drawAgent = createAgentPanel(panels.agent);
-  const drawers = { card: () => drawCard(panels.card), agent: drawAgent, sources: () => drawSources(panels.sources) };
+  const drawers = { result: () => drawResult(panels.result), agent: drawAgent, sources: () => drawSources(panels.sources) };
 
   return {
     draw() {
       const tab = currentTab();
       const { state } = cur;
-      const read = new Set();
-      for (const s of state.steps.values()) if (s.kind === 'fetch') read.add(urlKey(s.label));
-      for (const { card } of state.cards) for (const s of card.sources || []) if (s.url) read.add(urlKey(s.url));
-      const counts = { card: state.cards.length > 1 ? state.cards.length : '', agent: state.agents.size || '', sources: read.size || '' };
+      const filled = new Set(state.fills.flatMap((f) => f.rows.map((r) => r.id))).size;
+      const counts = { result: filled || (state.cards.length > 1 ? state.cards.length : ''), agent: state.agents.size || '', sources: collectSources(state).length || '' };
       for (const b of tabs.children) {
         const on = b.dataset.tab === tab;
         b.setAttribute('aria-selected', String(on));

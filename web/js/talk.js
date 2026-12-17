@@ -1,4 +1,4 @@
-// 和主 agent 的对话：提问、思考、派发、交回报告、存卡、最终回答，以及正在生成的草稿。
+// 和主 agent 的对话：提问、思考、派发、交回报告、填表、最终回答，以及正在生成的草稿。
 
 import { scoreTile } from './card.js';
 import { h, icon, reconcile } from './dom.js';
@@ -6,6 +6,7 @@ import { compact, duration, sizeLabel, splitVariety } from './format.js';
 import { TOOL_VERB, agentLabel, statusText, stepTitle, turnLabel } from './labels.js';
 import { markdown } from './markdown.js';
 import { patrolBox, patrolVersion } from './patrol.js';
+import { scoreBox } from './row.js';
 import { agentStatus, cur, isRunning, turnStatus } from './session.js';
 import { avatar, skillArt } from './sprites.js';
 import { mainActivity } from './store.js';
@@ -59,6 +60,17 @@ const RENDER = {
       open && h('div', { class: 'fold-body' }, s.links && s.links.length
         ? h('ul', { class: 'hits' }, s.links.map((l) => h('li', null, h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.title || l.url))))
         : s.text || (s.data ? JSON.stringify(s.data.summary || s.data) : '没有返回内容')));
+  },
+
+  fill: (item) => {
+    const { rows, failed } = cur.state.fills[item.index];
+    const fresh = rows.filter((r) => r.new).length;
+    return h('div', { class: 'crew' },
+      h('div', { class: 'crew-head' }, icon('save_rows'), `填进选品表 ${rows.length} 行`,
+        h('small', null, [fresh && `新增 ${fresh} 行`, rows.length > fresh && `补背书 ${rows.length - fresh} 行`].filter(Boolean).join('，'))),
+      [...rows].sort((a, b) => (b.score || 0) - (a.score || 0)).map((r) => h('button', { class: 'crew-row filled', type: 'button', title: '在选品表里打开这一行', onclick: () => actions.showRow(r.id) },
+        scoreBox(r), h('b', null, r.name), h('span', { class: 'grow' }, [r.origin, r.season].filter(Boolean).join(' · ')), h('span', { class: 'link-ish' }, '在表里看'))),
+      failed.length > 0 && h('p', { class: 'crew-note' }, `${failed.length} 行没存进去：${failed.map((f) => f.error).join('；')}`));
   },
 
   card: (item) => {
@@ -128,8 +140,8 @@ function hello() {
   const skills = ui.meta ? ui.meta.skills : [];
   return h('div', { class: 'hello' },
     h('p', { class: 'duo' }, h('b', null, '永联实业'), h('span', null, '新零售 · 时令选品')),
-    h('h2', null, '今天想研究', h('em', null, '哪个品类？')),
-    h('p', null, '直接提问就行。主研究员会选一套剧本，把任务拆给几位研究员并行去查，最后汇总成结论或品类卡。'),
+    h('h2', null, '今天想找', h('em', null, '哪个单品？')),
+    h('p', null, '说一个单品，或者一个时令。主研究员先翻选品表和背书名录，再派几位研究员同时去查，查到的一行行填进选品表，由你核对。'),
     patrolBox(),
     h('div', { class: 'plays' }, skills.map((s) => h('button', { class: 'playbook', type: 'button', onclick: () => actions.fillPrompt(s.example) },
       skillArt(s.name), h('b', null, s.label), h('span', null, s.blurb), h('span', { class: 'link-ish' }, `试试：${s.example}`)))));
@@ -156,7 +168,7 @@ export function createTalk(scroller, list, latestBtn) {
     if (cur.id === null && !cur.pending) rows.push({ id: `hello-${ui.meta ? 1 : 0}`, v: patrolVersion(), render: hello });
     for (const turn of state.turns) {
       for (const item of turn.items) {
-        if (item.type === 'tool' && item.step.kind === 'save_card' && item.step.ok) continue;  // 后面紧跟着品类卡那一行
+        if (item.type === 'tool' && ['save_rows', 'save_card'].includes(item.step.kind) && item.step.ok) continue;  // 后面紧跟着填了哪几行
         rows.push({ id: item.id, v: versionOf(item), render: () => RENDER[item.type](item, turn) });
       }
     }

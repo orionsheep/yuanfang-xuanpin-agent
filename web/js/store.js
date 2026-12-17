@@ -2,6 +2,7 @@
 // 每个对象带一个版本号 v，视图据此判断要不要重画。
 
 import { compact, urlKey } from './format.js';
+import { TOOL_VERB } from './labels.js';
 
 export function createState() {
   return {
@@ -10,7 +11,8 @@ export function createState() {
     agents: new Map(),    // 子 agent：id → {label, status, steps, rows, ...}
     steps: new Map(),     // 工具调用：id → step
     titles: new Map(),    // 搜索结果里见过、或者读网页读到的标题：urlKey → 标题
-    cards: [],            // 已保存的品类卡：{card, paths, ts, turn, id, feishu 写入结果}
+    fills: [],            // 填进选品表的行，一次一条：{id, rows, failed, ts, turn}
+    cards: [],            // 品类卡（旧版的产出，只在以前的会话里有）：{card, paths, ts, turn, id, feishu 写入结果}
     draft: emptyDraft(),  // 主 agent 正在写、还没写完的内容
     lastTs: 0,
   };
@@ -165,6 +167,12 @@ export function apply(state, ev) {
       break;
     }
 
+    case 'rows_saved':
+      state.fills.push({ id: `fill-${ev.seq}`, rows: ev.rows, failed: ev.failed || [], ts: ev.ts, turn: turn.n });
+      push(turn, 'fill', { index: state.fills.length - 1 });
+      turn.marks.push({ id: `fill-${ev.seq}`, kind: 'save_rows', ts: ev.ts, label: `填进选品表 ${ev.rows.length} 行：${ev.rows.slice(0, 4).map((r) => r.name).join('、')}${ev.rows.length > 4 ? '等' : ''}` });
+      break;
+
     case 'card_saved':
       state.cards.push({ id: `card-${ev.seq}`, card: ev.card, paths: ev.paths || {}, ts: ev.ts, turn: turn.n });
       push(turn, 'card', { index: state.cards.length - 1 });
@@ -196,6 +204,17 @@ export function apply(state, ev) {
 
     default:
   }
+}
+
+/** 一次调研里同一行可能补好几次：按编号合并，同一类背书以后写的为准。 */
+export function filledRows(fills) {
+  const rows = new Map();
+  for (const r of fills.flatMap((f) => f.rows)) {
+    const old = rows.get(r.id);
+    const types = new Set(r.credentials.map((c) => c.type));
+    rows.set(r.id, old ? { ...old, ...r, new: old.new || r.new, credentials: [...old.credentials.filter((c) => !types.has(c.type)), ...r.credentials] } : r);
+  }
+  return [...rows.values()];
 }
 
 export const cardScore = (card) => Number(card.recommendation && card.recommendation.score) || 0;
@@ -237,6 +256,7 @@ export function mainActivity(state, turn) {
   const { draft } = state;
   if (turn.stopping) return '正在停止';
   if (draft.tool) {
+    if (draft.tool.tool === 'save_rows') return `正在填选品表，已写 ${compact(draft.tool.json.length)} 字`;
     if (draft.tool.tool === 'save_card') return `正在撰写品类卡，已写 ${compact(draft.tool.json.length)} 字`;
     if (draft.tool.tool === 'agent') return '正在写任务书，准备派发研究员';
     return '正在准备下一步';
@@ -244,7 +264,7 @@ export function mainActivity(state, turn) {
   if (draft.text) return '正在写回答';
   if (draft.thinking) return '正在思考';
   const busy = turn.main.steps.filter((step) => step.endTs === null).pop();
-  if (busy) return { search: '正在搜索', fetch: '正在读网页', weather: '正在查天气', save_card: '正在保存品类卡', feishu: '正在写入飞书' }[busy.kind] || `正在调用 ${busy.name}`;
+  if (busy) return `正在${TOOL_VERB[busy.kind] || `调用 ${busy.name}`}`;
   const left = turn.agentIds.filter((id) => state.agents.get(id).status === 'running').length;
   return left ? `等 ${left} 位研究员交回报告` : '正在思考';
 }

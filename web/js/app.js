@@ -22,7 +22,7 @@ const drawTable = createTable($('sheet-main'), $('sheet-side'));
 
 // ---------- 动作 ----------
 
-/** 窄屏上点了某位研究员或品类卡，要切到右栏那一屏才看得见。 */
+/** 窄屏上点了某位研究员或结果，要切到右栏那一屏才看得见。 */
 const reveal = () => { if (narrow.matches) ui.pane = 'inspector'; };
 
 Object.assign(actions, {
@@ -40,7 +40,7 @@ Object.assign(actions, {
     reveal();
     invalidate();
   },
-  showCard(index) { Object.assign(ui, { tab: 'card', card: index }); reveal(); invalidate(); },
+  showCard(index) { Object.assign(ui, { tab: 'result', card: index }); reveal(); invalidate(); },
   setTab(tab) { ui.tab = tab; invalidate(); },
   setAgentTab(tab) { Object.assign(ui, { agentTab: tab, tab: 'agent', agent: currentAgent() }); invalidate(); },
   showTurn(n) { Object.assign(ui, { turn: n, agent: null, step: null }); invalidate(); },
@@ -104,15 +104,14 @@ function drawRail() {
   if (samples.length) rows.push({ id: 'samples', group: '示例' }, ...samples);
   reconcile($('rail-list'), rows, {
     key: (s) => s.id,
-    version: (s) => (s.group ? s.group : [s.title, s.status, s.duration_ms, s.cards.length, s.id === now].join('|')),
+    version: (s) => (s.group ? s.group : [s.title, s.status, s.duration_ms, s.cards.length, s.rows.length, s.id === now].join('|')),
     render: (s) => {
       if (s.group) return h('p', { class: 'rail-group' }, s.group);
-      const score = Math.max(0, ...s.cards.map((c) => c.score || 0));   // 有好几张卡时显示最高的
       const bad = ['error', 'failed', 'interrupted'].includes(s.status);
       const meta = [
         h('span', null, dateLabel(s.started)),
         s.status === 'success' ? h('span', null, duration(s.duration_ms)) : h('span', { class: bad ? 'bad' : '' }, turnLabel(s.status)),
-        score > 0 && h('span', null, `推荐 ${score}/5`),
+        s.rows.length > 0 ? h('span', { title: s.rows.join('、') }, `填表 ${s.rows.length} 行`) : s.cards.length > 0 && h('span', null, `品类卡 ${s.cards.length} 张`),
       ];
       return h('button', { class: 'session', type: 'button', 'aria-current': String(s.id === now), onclick: () => go(s.id) },
         h('span', { class: 'session-title' }, s.title || '未命名'),
@@ -292,7 +291,7 @@ function mode() {
   }
   if (cur.id !== null && cur.summary && !cur.summary.can_continue) return { button: '新调研', icon: 'plus', locked: true, fresh: true, hint: cur.summary.sample ? '示例会话只能回放，点「新调研」提自己的问题' : '这个会话不能接着问，请新建一个调研' };
   if (!ui.meta.has_key) return { button: '发送', icon: 'send', off: true, locked: true, hint: '还没配置 DEEPSEEK_API_KEY，目前只能看已有的会话' };
-  return { button: '发送', icon: 'send', off: sending || !input.value.trim(), hint: cur.id === null ? '想调研哪个品类、哪段时间？例如：调研一下丹东 99 草莓' : '接着追问，或者让它换个角度再查' };
+  return { button: '发送', icon: 'send', off: sending || !input.value.trim(), hint: cur.id === null ? '想找哪个单品、哪个时令？比如：菜心有哪些核心产区？' : '接着追问，比如：再查查别的产区' };
 }
 
 // ---------- 附件 ----------
@@ -391,7 +390,7 @@ $('composer').addEventListener('drop', (e) => {
   addFiles([...e.dataTransfer.files]);
 });
 
-$('nav-table').prepend(icon('feishu', 17));
+$('nav-table').prepend(icon('table', 17));
 $('nav-table').addEventListener('click', () => go('table'));
 $('new-session').prepend(icon('plus'));
 $('new-session').addEventListener('click', () => go(null));

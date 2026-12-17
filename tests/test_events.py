@@ -116,10 +116,12 @@ def test_saved_card_and_relative_paths():
 
 def test_saved_rows_carry_what_was_filled_in():
     """表是会变的，事件里要带够内容：以后回放、换一台电脑看，也知道当时填了什么。"""
-    sent = [{"name": "连州菜心", "category": "蔬菜", "season": "11月–次年2月", "credentials": [{"type": "国家地标", "status": "有", "name": "连州菜心"}]},
-            {"name": "没有上市期的"}, {"id": "a10", "credentials": [{"type": "非遗", "status": "没查到"}]}]
-    result = {"saved": [{"row": 1, "id": "n1", "name": "连州菜心", "new": True, "score": 4, "checks": {"geo": "yes"}, "now": "……"},
-                        {"row": 3, "id": "a10", "name": "象山红美人", "new": False, "score": 4, "checks": {"geo": "hint"}, "now": "……"}],
+    sent = [{"name": "连州菜心", "season": "11月–次年2月", "points": "霜后更甜", "credentials": [
+                {"type": "国家地标", "status": "有", "name": "连州菜心"}, {"type": "非遗", "status": "有", "name": "没写网址的"}]},
+            {"name": "没有上市期的"}, {"id": "a10", "points": "改不了选品部写的", "credentials": [{"type": "非遗", "status": "没查到"}]}]
+    result = {"saved": [{"row": 1, "id": "n1", "name": "连州菜心", "new": True, "by": "agent", "origin": "广东清远连州", "season": "11月–次年2月", "score": 4,
+                         "checks": {"geo": "yes"}, "now": "……", "lowered": [1]},
+                        {"row": 3, "id": "a10", "name": "象山红美人", "new": False, "by": "选品部", "season": "11月–次年1月", "score": 4, "checks": {"geo": "hint"}, "now": "……"}],
               "failed": [{"row": 2, "name": "没有上市期的", "error": "上市期看不懂"}]}
     tape = Tape().prompt().call("s1", "mcp__xuanpin__save_products", rows=sent).back("s1", json.dumps(result, ensure_ascii=False))
     tape.call("s2", "mcp__xuanpin__save_products", rows=sent[2:]).back("s2", json.dumps({"saved": [{**result["saved"][1], "row": 1}]}, ensure_ascii=False))
@@ -128,7 +130,9 @@ def test_saved_rows_carry_what_was_filled_in():
     assert (call["tool"], call["label"]) == ("save_rows", "连州菜心、没有上市期的，共 3 行")
     first, again = tape.events("rows_saved")                       # 全没存进去的那次没有事件
     assert [(r["id"], r["name"], r["new"]) for r in first["rows"]] == [("n1", "连州菜心", True), ("a10", "象山红美人", False)]
-    assert first["rows"][0]["season"] == "11月–次年2月" and first["rows"][1]["credentials"][0]["status"] == "没查到"
+    mine, theirs = first["rows"]
+    assert mine["origin"] == "广东清远连州" and mine["points"] == "霜后更甜" and [c["status"] for c in mine["credentials"]] == ["有", "线索"]
+    assert theirs["credentials"][0]["status"] == "没查到" and "points" not in theirs       # 选品部的行只补背书
     assert first["failed"] == [{"name": "没有上市期的", "error": "上市期看不懂"}] and "failed" not in again
     assert summarize(tape.events())["rows"] == ["连州菜心", "象山红美人"]      # 同一行补两次只算一行
 

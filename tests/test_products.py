@@ -163,6 +163,7 @@ def test_table_tools(tmp_path):
     assert [(x["row"], x["name"], x["new"]) for x in result["saved"]] == [(1, "连州菜心", True), (3, "象山红美人", False)]
     assert result["saved"][0]["checks"]["geo"] == "yes" and result["saved"][0]["score"] == sum(v == "yes" for v in result["saved"][0]["checks"].values())
     assert result["saved"][1]["checks"]["channel"] == "hint" and "没有来源网址" in result["saved"][1]["warnings"][0]
+    assert result["saved"][1]["lowered"] == [0] and result["saved"][1]["by"] == "选品部" and result["saved"][1]["origin"] == "浙江宁波象山"
     assert result["failed"][0]["row"] == 2 and "看不懂" in result["failed"][0]["error"]
     assert Products(tmp_path).find(result["saved"][0]["id"])["trace"] == "trace_1"
     assert "连州菜心" in look(s, {"keyword": "菜心", "in_season": True}, TODAY)

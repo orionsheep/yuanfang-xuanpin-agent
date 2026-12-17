@@ -1,7 +1,7 @@
 // 来源：按域名粗分成官方、媒体、社媒，对应主 agent「官方 > 媒体 > 社媒」的取信顺序。
 
 import { urlKey } from './format.js';
-import { isTool } from './store.js';
+import { filledRows, isTool } from './store.js';
 
 const under = (hostname, domain) => hostname === domain || hostname.endsWith(`.${domain}`);
 
@@ -35,15 +35,20 @@ export function sourceKind(url) {
   return 'other';
 }
 
-/** 品类卡引用的来源 + 研究员读过的网页，按网址合并。 */
+/** 填进表里（旧会话是写进品类卡）的来源 + 研究员读过的网页，按网址合并。 */
 export function collectSources(state) {
   const all = new Map();
+  const cite = (url, title) => {
+    if (!url || !/^https?:/.test(url)) return;
+    const key = urlKey(url);
+    if (!all.has(key)) all.set(key, { url, title: state.titles.get(key) || title || '', kind: sourceKind(url), cited: true, agents: new Set(), ok: null });
+  };
+  for (const r of filledRows(state.fills)) {
+    for (const c of r.credentials) cite(c.url, `${r.name}：${c.type} ${c.name || ''}`);
+    for (const url of r.sources || []) cite(url, '');
+  }
   for (const { card } of state.cards) {
-    for (const src of card.sources || []) {
-      if (!src.url) continue;
-      const key = urlKey(src.url);
-      if (!all.has(key)) all.set(key, { url: src.url, title: src.title || '', kind: sourceKind(src.url), cited: true, agents: new Set(), ok: null });
-    }
+    for (const src of card.sources || []) cite(src.url, src.title);
   }
   for (const agent of state.agents.values()) {
     for (const step of agent.steps) {

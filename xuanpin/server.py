@@ -42,7 +42,7 @@ from .catalog import MAIN_AGENT_LABEL, agent_info, skill_info
 from .config import PROJECT_ROOT, Settings, load_settings
 from .guard import Access, Guard, session_cookie
 from .patrol import Patrol, WatchlistError
-from .products import ProductError, Products
+from .products import ProductError, Products, condition_list
 from .products import page as product_page
 from .rules import RuleError, Rules
 from .season import Period, period_of
@@ -112,6 +112,7 @@ async def meta(request: Request) -> JSONResponse:
         "has_key": bool(settings.deepseek_api_key),
         "limits": _manager(request).limits(),
         "today": date.today().isoformat(),
+        "conditions": condition_list(),
         "skills": [{"name": name, **skill_info(name)} for name in SKILLS],
         "agents": [{"name": name, **agent_info(name),
                     "description": definition.description.split("：", 1)[-1]}

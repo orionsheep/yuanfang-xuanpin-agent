@@ -316,12 +316,13 @@ class Products:
         rows = self.rows()
         old = next((r for r in rows if r["id"] == raw.get("id")), None) or next(
             (r for r in rows if name and plain_name(r["name"]) == plain_name(name)), None)
-        warnings, evidence = [], {}
-        for entry in raw.get("credentials") or []:
+        warnings, lowered, evidence = [], [], {}
+        for number, entry in enumerate(raw.get("credentials") or []):
             key, item, warn = _credential(entry)
             evidence.setdefault(key, []).append({**item, "by": "agent"})
             if warn:
                 warnings.append(warn)
+                lowered.append(number)
         extra = {k: dict(v) for k, v in self._extra().items()}
         if old is None:
             row = self._row(raw)
@@ -342,7 +343,7 @@ class Products:
         extra[rid]["evidence"] = {**(extra[rid].get("evidence") or {}), **evidence}
         extra[rid] |= {"time": datetime.now().isoformat(timespec="seconds"), "trace": trace or extra[rid].get("trace") or "", "confirmed": False}
         self._write(extra)
-        return {"id": rid, "name": old["name"] if old else name, "new": old is None, "warnings": warnings}
+        return {"id": rid, "name": old["name"] if old else name, "new": old is None, "warnings": warnings, "lowered": lowered}
 
     def confirm(self, rid: str) -> None:
         extra = {k: dict(v) for k, v in self._extra().items()}
@@ -368,6 +369,12 @@ class Products:
 
 def taste_rules() -> dict[str, Any]:
     return {k: v for k, v in _load(TASTE_PATH, {}).items() if isinstance(v, dict)}
+
+
+def condition_list() -> list[dict[str, str]]:
+    """八个条件的名字和说明；type 是 agent 填背书时用的叫法。"""
+    words = {key: word for word, key in TYPE_WORDS.items()}
+    return [{"key": k, **v, "type": words.get(k, "")} for k, v in CONDITIONS.items()]
 
 
 def taste_section() -> str:
@@ -416,7 +423,7 @@ def page(settings: Settings, period: Period, today: date) -> dict[str, Any]:
     now = [n for n, d in terms if d <= today][-1:]
     return {
         "today": today.isoformat(), "period": {"label": period.label, "first": period.first.isoformat(), "last": period.last.isoformat()},
-        "categories": list(CATEGORIES), "conditions": [{"key": k, **v} for k, v in CONDITIONS.items()],
+        "categories": list(CATEGORIES), "conditions": condition_list(),
         "terms": [{"name": n, "month": d.month, "label": cn(d), "now": n in now, "past": d < today and n not in now} for n, d in terms],
         "taste": taste_rules(), "panda_page": PANDA_PAGE, "rows": table(Products(settings.output_dir), period, today),
     }

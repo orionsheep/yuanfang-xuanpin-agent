@@ -1,7 +1,7 @@
 // 当前会话：事件、归并出的状态、回放时钟，以及和服务端的连接。
 
 import { apply, createState } from './store.js';
-import { invalidate, nextFrame, resetSelection, ui } from './ui.js';
+import { actions, invalidate, nextFrame, resetSelection, ui } from './ui.js';
 
 export const SPEEDS = [5, 10, 30];
 
@@ -104,7 +104,8 @@ function connect() {
     const ev = JSON.parse(msg.data);
     skew = Math.min(Date.now() - ev.ts, skew || Infinity);
     receive(ev);
-    if (ev.type === 'turn_finished' || ev.type === 'card_saved' || ev.type === 'turn_started') refreshSessions();
+    if (['turn_finished', 'rows_saved', 'turn_started'].includes(ev.type)) refreshSessions();
+    if (ev.type === 'rows_saved') actions.rowsSaved();
     invalidate();
   };
   source.addEventListener('state', (msg) => {

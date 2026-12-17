@@ -13,11 +13,11 @@ export const ui = {
   sessions: [],           // 会话列表
   limits: null,           // 今天开始了几轮、每天上限
   turn: null,             // 时间轴上看第几轮
-  tab: null,              // 右栏：card / agent / sources
+  tab: null,              // 右栏：result / agent / sources
   agent: null,            // 选中的子 agent
   agentTab: null,         // steps / report / brief
   step: null,             // 点中的那一步
-  card: null,             // 多张品类卡时选中的序号
+  card: null,             // 旧会话里有多张品类卡时选中的序号
   open: new Set(),        // 展开的思考、步骤
   pane: 'stage',          // 窄屏只显示一栏：stage / inspector
   rail: false,            // 窄屏时会话列表抽屉是否打开

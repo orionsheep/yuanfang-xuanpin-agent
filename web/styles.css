@@ -1,7 +1,7 @@
 /* 选品研究台
    视觉规范沿用「AI入企黑客松 · 永联实业专场」报名系统：粉墙白、黛瓦墨、灯笼朱红、淡青、青绿；
    直角、粗描边、硬阴影，按下去会陷进去。朱红是主操作的颜色，出错时总是和图标、文字一起出现。
-   布局：左边会话列表；中间上半是研究小队的并行时间轴，下半是和主 agent 的对话；右边是交付物（品类卡）、研究员明细和来源。
+   布局：左边会话列表；中间上半是研究小队的并行时间轴，下半是和主 agent 的对话；右边是结果（填进选品表的行）、研究员明细和来源。
    时间轴的颜色只表示「在做什么」：青绿=搜索，金=读网页，墨=其他工具，朱红空心=失败。
    --search 和 --fetch 在 --span 底色上按色盲模拟校验过，要改请重新校验。 */
 
@@ -82,7 +82,8 @@ b, strong { font-weight: 700; }
 .sprite { display: inline-grid; place-items: center; flex: none; padding: 3px; border: 2px solid #14171A; background: #CFE7DD; }
 .sprite.solid, .sprite.skill-lens { background: #14171A; }
 .sprite.skill-bubble { background: #0F6F68; }
-.sprite.skill-chart { background: #FFFFFF; }
+.sprite:is(.skill-chart, .skill-grid) { background: #FFFFFF; }
+.sprite.skill-medal { background: #0F6F68; }
 :root[data-theme="dark"] .sprite { border-color: var(--edge); }
 
 /* 按钮：硬边框 + 硬阴影，按下去会陷进去 */
@@ -236,7 +237,7 @@ button.lane-label:hover .sprite { background: #fff; }
 .bar.on, .bar:hover { outline: 2px solid var(--edge); outline-offset: 1px; z-index: 2; }
 .markpt { position: absolute; left: calc(var(--s) / var(--d) * 100%); top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; background: var(--solid); border: 2px solid var(--edge); box-shadow: 0 0 0 2px var(--surface); }
 .markpt.skill { background: #E9B949; }
-.markpt.save_card { background: var(--red); }
+.markpt:is(.save_rows, .save_card) { background: var(--red); }
 .lane-now { width: fit-content; max-width: 100%; height: 17px; margin-top: 2px; padding-right: 6px; background: var(--surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: 12px; line-height: 17px; }
 .lane-now b { color: var(--ink); margin-right: 5px; }
 .lane.idle { min-height: 40px; }
@@ -257,10 +258,10 @@ button.lane-label:hover .sprite { background: #fff; }
 .legend .tool i { background: var(--tool); }
 .legend .failed i { background: none; box-shadow: inset 0 0 0 1.5px var(--red); }
 .legend .waiting i { height: 10px; background: repeating-linear-gradient(135deg, var(--line-strong) 0 2px, transparent 2px 6px); }
-.legend :is(.skill, .spawn, .save_card) i { width: 10px; height: 10px; border: 2px solid var(--edge); }
+.legend :is(.skill, .spawn, .save_rows) i { width: 10px; height: 10px; border: 2px solid var(--edge); }
 .legend .skill i { background: #E9B949; }
 .legend .spawn i { background: var(--solid); }
-.legend .save_card i { background: var(--red); }
+.legend .save_rows i { background: var(--red); }
 
 /* ---------- 对话 ---------- */
 .talk { position: relative; display: flex; flex-direction: column; min-height: 0; }
@@ -288,6 +289,9 @@ button.act:hover { background: var(--pale); }
 .crew-head { display: flex; align-items: center; gap: 8px; padding: 7px 14px; background: var(--solid); color: var(--on-solid); font-size: 13.5px; font-weight: 700; }
 .crew-row { display: grid; grid-template-columns: auto 8.6em minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 7px 14px; font-size: 13.5px; }
 .crew-row + .crew-row { border-top: 1px solid var(--line); }
+.crew-head small { margin-left: auto; font-size: 12px; font-weight: 400; opacity: .85; }
+.crew-row.filled { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+.crew-note { padding: 7px 14px; border-top: 1px solid var(--line); color: var(--amber-text); font-size: 12.5px; }
 .crew-row:hover { background: var(--pale); }
 .crew-row b { white-space: nowrap; }
 .crew-row .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
@@ -410,11 +414,11 @@ button.act:hover { background: var(--pale); }
 .panel:focus-visible, .agent-scroll:focus-visible { outline-offset: -3px; }
 .panel.split { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .panel.split > .empty { padding: 18px; }
-#panel-card { padding: 0; }
+#panel-result { padding: 0; }
 .agent-top { flex: none; padding: 16px 18px 0; border-bottom: 2px solid var(--edge); }
 .agent-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 18px 18px; }
 .empty { color: var(--ink-2); max-width: 36ch; }
-#panel-card > .empty { padding: 18px; }
+#panel-result > .empty { padding: 18px; }
 .empty strong { display: block; color: var(--ink); font-size: 16px; font-weight: 900; margin-bottom: 4px; }
 
 /* 品类卡 */
@@ -473,6 +477,28 @@ button.act:hover { background: var(--pale); }
 .writing { display: flex; align-items: center; gap: 9px; padding: 10px 18px; background: var(--solid); color: var(--on-solid); font-size: 13px; font-weight: 700; }
 .ghost { height: 12px; background: var(--sunken); }
 .ghost + .ghost { margin-top: 8px; width: 62%; }
+
+/* 结果：填进选品表的行 */
+.fl-top { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px 18px 14px; border-bottom: 3px solid var(--edge); background: var(--pale); }
+.fl-top .muted { color: var(--ink-2); }
+.fl { padding: 14px 18px 16px; }
+.fl + .fl { border-top: 2px solid var(--edge); }
+.fl > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.fl h3 { font-size: 17px; font-weight: 900; line-height: 1.35; }
+.fl header p { color: var(--ink-2); font-size: 12.5px; }
+.fl > p { margin-top: 6px; font-size: 13px; line-height: 1.6; }
+.fl > ul:not([class]) { padding-left: 18px; font-size: 13px; }
+.fl-marks { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 10px 0; padding: 7px 0 5px; border: 1px solid var(--line); background: var(--sunken); }
+.fl-marks span { justify-self: center; }
+.fl-marks > span { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.fl-marks small { color: var(--ink-3); font-size: 10.5px; white-space: nowrap; }
+.fl-facts { list-style: none; padding: 0; }
+.fl-facts li { display: grid; grid-template-columns: 5.4em minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 5px 0; font-size: 13px; line-height: 1.55; }
+.fl-facts li + li { border-top: 1px solid var(--line); }
+.fl-type { color: var(--ink-3); font-size: 12.5px; }
+.fl-facts b { font-weight: 600; }
+.fl-facts small { display: block; color: var(--ink-2); font-size: 12.5px; }
+.fl-facts a { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-3); font-size: 12.5px; }
 
 .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .dash li { position: relative; padding-left: 19px; }

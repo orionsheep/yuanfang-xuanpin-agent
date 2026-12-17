@@ -146,9 +146,16 @@ def fill(settings: Settings, args: dict[str, Any], today: date, trace: str = "")
     if len(rows) > MAX_SAVE:
         failed.append({"row": MAX_SAVE + 1, "name": f"第 {MAX_SAVE + 1} 行以后", "error": f"一次最多填 {MAX_SAVE} 行，剩下的再调用一次。"})
     by_id = {r["id"]: r for r in table(store, period_of(today), today)}
-    out: dict[str, Any] = {"saved": [{**{k: s[k] for k in ("row", "id", "name", "new")}, "score": by_id[s["id"]]["score"],
-                                      "checks": {k: c["status"] for k, c in by_id[s["id"]]["checks"].items()}, "now": brief(by_id[s["id"]]),
-                                      **({"warnings": s["warnings"]} if s["warnings"] else {})} for s in saved]}
+    out: dict[str, Any] = {"saved": []}
+    for done in saved:
+        row = by_id[done["id"]]
+        out["saved"].append({
+            **{k: done[k] for k in ("row", "id", "name", "new")}, "now": brief(row),
+            # 下面这些给页面用：页面只看会话记录就能把这一行画出来，不用再去查表
+            **{k: row[k] for k in ("by", "category", "variety", "origin", "score")}, "season": row["season"]["text"],
+            "checks": {k: c["status"] for k, c in row["checks"].items()},
+            **{k: done[k] for k in ("warnings", "lowered") if done[k]},
+        })
     if failed:
         out["failed"] = failed
     return out

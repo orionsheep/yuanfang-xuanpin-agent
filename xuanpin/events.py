@@ -36,7 +36,8 @@ REPORT_MIN_CHARS = 200    # 比这短的文字不算调研报告
 ASYNC_LAUNCHED = "Async agent launched"   # 子 agent 被放到后台时，Agent 工具马上返回的是这句话，不是报告
 RESULT_CHARS = 6000
 MAX_LINKS = 12            # 一次搜索最多给前端这么多条链接
-ROW_FIELDS = ("category", "variety", "origin", "season", "greenhouse", "taste", "points", "risk", "relay", "credentials", "sources")
+SAVED_FIELDS = ("id", "name", "new", "by", "category", "variety", "origin", "season", "score", "checks", "warnings")
+OWN_FIELDS = ("taste", "points", "risk", "relay", "sources")      # 只有 agent 自己的行才会存下这些
 
 _HANDBACK = re.compile(r"The report follows:\s*")
 _LINK = re.compile(r'\{"title":"((?:[^"\\]|\\.)*)","url":"((?:[^"\\]|\\.)*)"\}')
@@ -171,12 +172,15 @@ def clean_handback(text: str) -> str:
 
 
 def saved_rows(args: dict[str, Any], text: str) -> dict[str, Any] | None:
-    """save_products 的结果里只有编号和满足几条，内容在参数里：按第几行对上，页面不用另外去查表。"""
+    """save_products 的结果里有存成了什么样，背书的细节在参数里：按第几行对上，页面不用再去查表。"""
+    rows = []
     try:
         result = json.loads(text)
-        sent = args["rows"]
-        rows = [{k: s.get(k) for k in ("id", "name", "new", "score", "checks", "warnings") if s.get(k) is not None}
-                | {k: v for k, v in sent[s["row"] - 1].items() if k in ROW_FIELDS} for s in result["saved"]]
+        for s in result["saved"]:
+            sent, lowered = args["rows"][s["row"] - 1], s.get("lowered") or []
+            row = {k: s[k] for k in SAVED_FIELDS if k in s} | {k: sent[k] for k in OWN_FIELDS if sent.get(k) and s.get("by") == "agent"}
+            row["credentials"] = [{**c, "status": "线索"} if i in lowered else c for i, c in enumerate(sent.get("credentials") or [])]
+            rows.append(row)
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
         return None
     failed = [{"name": str(f.get("name") or ""), "error": str(f.get("error") or "")} for f in result.get("failed") or []]

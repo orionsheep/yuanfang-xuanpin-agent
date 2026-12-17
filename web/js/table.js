@@ -109,6 +109,8 @@ function search(query) {
 }
 
 Object.assign(actions, {
+  /** 调研填了新的行：表已经打开过就重取，正看着表的人马上能看到。 */
+  rowsSaved() { if (sheet.data) loadTable(); },
   pickRow(id) { set({ row: sheet.row === id ? null : id, sure: false }); },
   /** 从调研结果跳过来：直接打开那一行。 */
   async showRow(id) {
