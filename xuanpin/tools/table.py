@@ -6,7 +6,7 @@ from datetime import date
 from typing import Any
 
 from ..config import Settings
-from ..credentials import geo_ref, geo_search, panda_search, registers, stars_text
+from ..credentials import firm_search, geo_ref, geo_search, panda_search, registers, stars_text
 from ..products import CATEGORIES, CONDITIONS, STATUS_WORDS, TYPE_WORDS, ProductError, Products, brief, search, table
 from ..season import TERMS, period_of
 
@@ -130,6 +130,10 @@ def lookup(args: dict[str, Any]) -> str:
                 continue
             out.append(f"\n{title}里和「{word}」有关的 {len(hits)} 条" + (f"，先给 {MAX_HITS} 条，加上地名可以收窄" if len(hits) > MAX_HITS else "") + "：")
             out += [f"- {line(e)}" for e in hits[:MAX_HITS]]
+        firms = firm_search(word)
+        if firms:
+            out.append(f"\n国家的专用标志企业名单里，名字带「{word}」的企业 {len(firms)} 家" + (f"，先给 {MAX_HITS} 家" if len(firms) > MAX_HITS else "") + "：")
+            out += [f"- {firm}｜获准使用：{'、'.join(marks)}" for firm, marks in list(firms.items())[:MAX_HITS]]
     return "\n".join(out)
 
 

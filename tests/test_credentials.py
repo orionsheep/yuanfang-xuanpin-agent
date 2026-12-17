@@ -3,10 +3,10 @@
 import io
 import zipfile
 
-from xuanpin.credentials import _panda_entry, geo_ref, geo_search, panda_search, stars_text
+from xuanpin.credentials import _panda_entry, firm_search, geo_ref, geo_search, panda_search, stars_text
 from xuanpin import geo_query
 from xuanpin.geo_query import FIRMS_PAGE, approved
-from xuanpin.geo_register import KEEP_FIRMS, _attachment, _word_rows, add_agri, add_old, announcements, firm_rows, named_in_text, plain_name, product_rows
+from xuanpin.geo_register import _attachment, _word_rows, add_agri, add_old, announcements, firm_rows, named_in_text, plain_name, product_rows
 
 
 def line(y, *cells):
@@ -75,6 +75,8 @@ def test_names_in_old_approvals():
     assert approved("关于清远鸡地理标志保护产品质量技术要求有关内容变更的公告", unread) == []
     body = "我局组织了对霍山黄芽、会理石榴等2个产品地理标志产品保护申请的审查。"
     assert approved("关于批准对霍山黄芽等2个产品实施地理标志产品保护的公告", lambda: body) == ["霍山黄芽", "会理石榴"]
+    body = "我局通过了对阳澄湖大闸蟹原产地域产品保护申请的审查，现批准自即日起对阳澄湖大闸蟹实施原产地域保护。"
+    assert approved("国家质量监督检验检疫总局公告（2005年第71号）", lambda: body) == ["阳澄湖大闸蟹"]
 
 
 def test_older_marks_and_licensed_firms_are_added():
@@ -87,7 +89,7 @@ def test_older_marks_and_licensed_firms_are_added():
     assert add_old(found, approvals, users) == 2
     by = {e["name"]: e for e in found["items"]}
     assert (by["赣南脐橙"]["date"], by["赣南脐橙"]["province"]) == ("2005", "江西省") and geo_ref(by["赣南脐橙"]) == "原质检总局 2005年第9号公告"
-    assert by["赣南脐橙"]["firms"][0] == "新获准的公司" and len(by["赣南脐橙"]["firms"]) == KEEP_FIRMS and by["赣南脐橙"]["firm_count"] == 21
+    assert by["赣南脐橙"]["firms"][0] == "新获准的公司" and len(by["赣南脐橙"]["firms"]) == by["赣南脐橙"]["firm_count"] == 21
     assert by["连州菜心"]["number"] == "632"           # 后来重新认定过的，以新的公告为准
     assert by["会理石榴"]["date"] == "2013" and by["镇江香醋"]["url"] == FIRMS_PAGE and "没写批准年份" in geo_ref(by["镇江香醋"])
 
@@ -113,3 +115,8 @@ def test_messy_names_in_the_company_list_are_cleaned():
     clean = geo_query.tidy({n: {"province": "江苏省", "firms": f} for n, f in listed.items()})
     assert clean["镇江香醋"]["firms"] == ["甲", "丙"] and clean["镇江陈醋"]["firms"] == ["乙", "丙"]
     assert "黄岩" not in clean and "黄岩蜜桔" in clean          # 只写了个地名的不是产品
+
+
+def test_which_marks_a_company_may_use():
+    assert firm_search("象山甬红果蔬")["象山甬红果蔬有限公司"] == ["象山柑橘", "象山红美人"]
+    assert firm_search("象山") == {}          # 太宽，不查

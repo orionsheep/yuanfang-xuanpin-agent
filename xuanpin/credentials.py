@@ -16,6 +16,7 @@ import json
 import re
 import sys
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -110,12 +111,27 @@ async def refresh_panda(path: Path = PANDA_PATH, pause: float = 1.0) -> int:
     return len(items)
 
 
-def _load(path: Path) -> dict[str, Any]:
+@lru_cache(maxsize=16)
+def _read(path: str, _mtime: float) -> Any:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def read_json(path: Path, default: Any) -> Any:
+    """文件没改过就用上次读的。返回的是共用的对象，只读。"""
     try:
-        saved = json.loads(path.read_text(encoding="utf-8"))
-        return saved if isinstance(saved.get("items"), list) else {"items": []}
-    except (OSError, ValueError, AttributeError):
-        return {"items": []}
+        return _read(str(path), path.stat().st_mtime)
+    except (OSError, ValueError):
+        return default
+
+
+def forget() -> None:
+    """刚写过文件就调一下：同一毫秒里连写两次，修改时间可能没变。"""
+    _read.cache_clear()
+
+
+def _load(path: Path) -> dict[str, Any]:
+    saved = read_json(path, {})
+    return saved if isinstance(saved, dict) and isinstance(saved.get("items"), list) else {"items": []}
 
 
 def registers() -> tuple[int, int]:
@@ -182,6 +198,17 @@ def geo_search(keyword: str, province: str = "", path: Path = GEO_PATH) -> list[
     return [e for _, e in sorted(hits, key=lambda h: (-h[0], h[1]["name"] not in words, -h[1].get("firm_count", 0), len(h[1]["name"])))]
 
 
+def firm_search(word: str, path: Path = GEO_PATH) -> dict[str, list[str]]:
+    """企业名里带这个词的，各获准使用哪些地标：企业 → 地标名。少于 4 个字的太宽，不查。"""
+    found: dict[str, list[str]] = {}
+    word = geo_register.firm_name(word)
+    for e in _load(path)["items"] if len(word) >= 4 else []:
+        for firm in e.get("firms") or []:
+            if word in firm:
+                found.setdefault(firm, []).append(e["name"])
+    return found
+
+
 def main() -> None:
     command, word = (sys.argv[1:] + ["", ""])[:2]
     if command == "refresh-panda":
@@ -193,6 +220,8 @@ def main() -> None:
     elif command == "geo" and word:
         for p in geo_search(word):
             print(f"{p['name']}｜{p['province']}｜{p['holder']}｜{geo_ref(p)} {p['date']}｜{'、'.join(p.get('firms', [])[:3])}")
+        for firm, marks in firm_search(word).items():
+            print(f"{firm} 获准使用：{'、'.join(marks)}")
     elif command == "panda" and word:
         for e in panda_search(word):
             print(f"{stars_text(e['stars'])}｜{e['brand']}（{e['variety']}）｜{e['area']}｜{e['company']}｜{e['url']}")

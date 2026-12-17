@@ -20,8 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from .config import PROJECT_ROOT, Settings
-from .credentials import GEO_PATH, PANDA_PAGE, PANDA_PATH, geo_ref, stars_text
-from .geo_register import plain_name
+from .credentials import GEO_PATH, PANDA_PAGE, PANDA_PATH, forget, geo_ref, read_json, stars_text
+from .geo_register import firm_name, plain_name
 from .season import Period, Season, Window, cn, overlaps, parse_season, period_of, season_of, solar_terms, to_md
 
 SEED_PATH = PROJECT_ROOT / "data" / "products.json"
@@ -43,6 +43,7 @@ STATUS_WORDS = {"有": "yes", "线索": "hint", "没查到": "none"}
 TYPE_WORDS = {"国家地标": "geo", "熊猫指南": "panda", "非遗": "heritage", "有机或获奖": "award",
               "高端渠道": "channel", "供应商": "supplier", "江浙沪口味": "taste"}
 RANK = {"yes": 3, "hint": 2, "none": 1}
+SHOW_FIRMS = 8          # 一个地标可能有几百家企业获准使用，页面上列前几家
 SELF_SAID = re.compile(r"自述|自称|自己说|店铺说|商家宣称|宣传页")
 
 
@@ -57,22 +58,9 @@ def _clean(value: Any, limit: int) -> str:
 
 # ---------- 读文件 ----------
 
-@lru_cache(maxsize=16)
-def _read(path: str, _mtime: float) -> Any:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
-
-
-def _load(path: Path, default: Any) -> Any:
-    """文件没改过就用上次读的。返回的是共用的对象，只读。"""
-    try:
-        return _read(str(path), path.stat().st_mtime)
-    except (OSError, ValueError):
-        return default
-
-
 @lru_cache(maxsize=4)
 def _geo_index(_mtime: float) -> dict[str, dict[str, Any]]:
-    return {plain_name(e["name"]): e for e in reversed(_load(GEO_PATH, {"items": []})["items"])}
+    return {plain_name(e["name"]): e for e in reversed(read_json(GEO_PATH, {"items": []})["items"])}
 
 
 def _panda_key(name: str) -> str:
@@ -83,7 +71,7 @@ def _panda_key(name: str) -> str:
 def _panda_index(_mtime: float) -> dict[str, dict[str, Any]]:
     """品牌名和「品牌（品种）」都能找到；同一个品牌有几个品种上榜时，只写品牌名取星级最高的。"""
     index = {}
-    for e in sorted(_load(PANDA_PATH, {"items": []})["items"], key=lambda e: e["stars"]):
+    for e in sorted(read_json(PANDA_PATH, {"items": []})["items"], key=lambda e: e["stars"]):
         index[_panda_key(e["brand"])] = index[_panda_key(f"{e['brand']}（{e['variety']}）")] = e
     return index
 
@@ -131,21 +119,34 @@ def _panda_facts(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return facts
 
 
+def _licence(firm: str, marks: list[dict[str, Any]]) -> str:
+    """这家企业能不能用这一行的地标。不在国家名单里不等于没有资格：也可能是协会自己授权的。"""
+    marks = [e for e in marks if e.get("firms")]
+    if not firm or not marks:
+        return ""
+    allowed = [e["name"] for e in marks if firm_name(firm) in e["firms"]]
+    if allowed:
+        return f"在国家的专用标志企业名单里，获准使用「{'、'.join(allowed)}」"
+    return f"国家的「{'、'.join(e['name'] for e in marks)}」专用标志企业名单里没有这家，要用地标得请它出示授权"
+
+
 def _supplier_facts(evidence: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
     """agent 查到的供应商，加上从名录里带出来的：获准使用地标的企业、熊猫指南上榜的企业、地标申请人。"""
-    facts = [_fact(it["status"], it.get("name") or "", note=it.get("note"), url=it.get("url"), by=it.get("by")) for it in evidence.get("supplier", [])]
+    marks = [e for it in evidence.get("geo", []) if it["status"] == "yes" and (e := geo_entry(it.get("name") or ""))]
+
+    def about(firm: str, note: str) -> str:
+        return "。".join(x.rstrip("。") for x in (note, _licence(firm, marks)) if x)
+
+    facts = [_fact(it["status"], it.get("name") or "", note=about(it.get("name") or "", it.get("note") or ""), url=it.get("url"), by=it.get("by"))
+             for it in evidence.get("supplier", [])]
     for it in evidence.get("panda", []):
         e = panda_entry(it.get("name") or "")
         if e and e["company"] and it["status"] != "none":
-            facts.append(_fact(it["status"], e["company"], url=e["url"],
-                               note=f"熊猫指南上榜的「{e['brand']}」是它家的" + (f"。{it['note']}" if it.get("note") else "")))
-    for it in evidence.get("geo", []):
-        e = geo_entry(it.get("name") or "")
-        if not e or it["status"] != "yes":
-            continue
+            note = f"熊猫指南上榜的「{e['brand']}」是它家的" + (f"。{it['note']}" if it.get("note") else "")
+            facts.append(_fact(it["status"], e["company"], url=e["url"], note=about(e["company"], note)))
+    for e in marks:
         if e.get("firms"):
-            more = e["firm_count"] - len(e["firms"])
-            facts.append(_fact("yes", "、".join(e["firms"]) + (f" 等 {e['firm_count']} 家" if more > 0 else ""), url=e["firm_url"],
+            facts.append(_fact("yes", "、".join(e["firms"][:SHOW_FIRMS]) + (f" 等 {e['firm_count']} 家" if e["firm_count"] > SHOW_FIRMS else ""), url=e["firm_url"],
                                note=f"获准使用「{e['name']}」地理标志的企业",
                                ref=f"国家知识产权局公告第 {e['firm_number']} 号" if e["firm_number"] else "国家知识产权局专用标志企业名单"))
         elif e["holder"]:
@@ -261,7 +262,7 @@ class Products:
         self.seed, self.evidence = seed, evidence
 
     def _extra(self) -> dict[str, dict[str, Any]]:
-        saved = _load(self.path, {})
+        saved = read_json(self.path, {})
         return saved if isinstance(saved, dict) else {}
 
     def _write(self, extra: dict[str, dict[str, Any]]) -> None:
@@ -269,10 +270,10 @@ class Products:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(extra, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self.path)
-        _read.cache_clear()           # 同一毫秒里连写两次，修改时间可能没变
+        forget()
 
     def rows(self) -> list[dict[str, Any]]:
-        base, known, extra = _load(self.seed, {"rows": []})["rows"], _load(self.evidence, {}), self._extra()
+        base, known, extra = read_json(self.seed, {"rows": []})["rows"], read_json(self.evidence, {}), self._extra()
         out = []
         for row in base:
             more = extra.get(row["id"]) or {}
@@ -369,7 +370,7 @@ class Products:
 # ---------- 给页面和 agent 的表 ----------
 
 def taste_rules() -> dict[str, Any]:
-    return {k: v for k, v in _load(TASTE_PATH, {}).items() if isinstance(v, dict)}
+    return {k: v for k, v in read_json(TASTE_PATH, {}).items() if isinstance(v, dict)}
 
 
 def condition_list() -> list[dict[str, str]]:

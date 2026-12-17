@@ -58,9 +58,16 @@ def test_greenhouse_year_round_and_hints_do_not_count(tmp_path):
     products = Products(tmp_path)
     assert row(products, "b13", month=3)["checks"]["season"]["status"] == "hint"      # 大连设施大樱桃：大棚抢早
     assert row(products, "b13")["months"] == []
-    red = row(products, "a10")                   # 象山红美人：地标只在报道里见过
-    assert red["checks"]["geo"]["status"] == "hint" and red["checks"]["panda"]["facts"][0]["stars"] == 3
-    assert red["score"] == sum(c["status"] == "yes" for c in red["checks"].values())
+    grape = row(products, "a54")                 # 江浙阳光玫瑰：只有浦江、丁庄产的能用地标，算线索
+    assert grape["checks"]["geo"]["status"] == "hint"
+    assert grape["score"] == sum(c["status"] == "yes" for c in grape["checks"].values())
+
+
+def test_named_suppliers_are_checked_against_the_licence_list(tmp_path):
+    orange = row(Products(tmp_path), "a15")      # 赣南脐橙：四家上了熊猫指南，只有一家在国家名单里
+    notes = {f["text"]: f["note"] for f in orange["checks"]["supplier"]["facts"]}
+    assert "获准使用「赣南脐橙」" in notes["赣州市橙园几里农业发展有限责任公司"]
+    assert "请它出示授权" in notes["赣州乐脐农业发展有限公司"]          # 可能是协会自己授权的，不能说它没有资格
 
 
 def test_year_strip_agrees_with_the_list(tmp_path):

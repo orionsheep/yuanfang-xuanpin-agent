@@ -43,7 +43,6 @@ SITE = "https://www.cnipa.gov.cn"
 INDEX = f"{SITE}/col/col1392/index.html"
 PRODUCTS, FIRMS = "1400", "1401"       # 两个公告栏目的编号
 AGRI = "http://www.anluyun.com"         # 全国地理标志农产品查询系统
-KEEP_FIRMS = 8                          # 每个产品留最近获准的几家企业，其余只记个数
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; page-reader/1.0)", "Accept-Language": "zh-CN,zh;q=0.9"}
 Chunk = tuple[float, float, str]        # 横坐标、纵坐标、文字
 
@@ -222,9 +221,17 @@ def agri_rows(pause: float = 1.0) -> list[dict[str, str]]:
     return rows
 
 
+_SAME = str.maketrans("橘弥椹籽黒", "桔猕葚子黑")
+
+
+def firm_name(name: str) -> str:
+    """企业名里的括号，各份公告全角半角混着写。"""
+    return re.sub(r"\s+", "", name).replace("(", "（").replace(")", "）")
+
+
 def plain_name(name: str) -> str:
-    """两份名录、日常叫法常差一个字：桔和橘、括号里的别名。"""
-    return re.sub(r"\s+|[（(].*?[）)]", "", name).replace("橘", "桔")
+    """只用来比对：两份名录、日常叫法常差一个字（桔和橘，官方也写「蒲江弥猴桃」「德昌桑椹」），括号里是别名。"""
+    return re.sub(r"\s+|[（(].*?[）)]", "", name).translate(_SAME)
 
 
 def add_agri(found: dict[str, Any], rows: list[dict[str, str]]) -> int:
@@ -254,8 +261,8 @@ def add_old(found: dict[str, Any], approvals: list[dict[str, str]], users: dict[
             entry |= {k: a[k] for k in ("number", "date", "url")}
     for name, got in users.items():
         entry = known.setdefault(plain_name(name), {"name": name, "province": "", "holder": "", "number": "", "date": "", "url": geo_query.FIRMS_PAGE})
-        names = list(dict.fromkeys([*entry.get("firms", []), *got["firms"]]))      # 公告里的是最近获准的，排在前面
-        entry |= {"province": entry["province"] or got["province"], "firms": names[:KEEP_FIRMS], "firm_count": max(len(names), entry.get("firm_count", 0)),
+        names = list(dict.fromkeys(map(firm_name, [*entry.get("firms", []), *got["firms"]])))      # 公告里的是最近获准的，排在前面
+        entry |= {"province": entry["province"] or got["province"], "firms": names, "firm_count": len(names),
                   "firm_number": entry.get("firm_number", ""), "firm_url": entry.get("firm_url") or geo_query.FIRMS_PAGE}
     found["items"] = sorted(known.values(), key=lambda p: p["name"])
     return len(known) - before
@@ -296,8 +303,8 @@ def build(pause: float = 1.0) -> dict[str, Any]:
         print(f"  第 {a['number']} 号 {a['date']} {'产品' if a['column'] == PRODUCTS else '企业'} {len(found)}{short}", flush=True)
     for name, got in firms.items():
         entry = products.setdefault(name, {"name": name, "province": "", "holder": "", "number": got[0][1], "date": "", "url": got[0][2]})
-        names = list(dict.fromkeys(f for f, _, _ in got))
-        entry |= {"firms": names[:KEEP_FIRMS], "firm_count": len(names), "firm_number": got[0][1], "firm_url": got[0][2]}
+        names = list(dict.fromkeys(firm_name(f) for f, _, _ in got))
+        entry |= {"firms": names, "firm_count": len(names), "firm_number": got[0][1], "firm_url": got[0][2]}
     found = {"source": INDEX, "fetched": date.today().isoformat(), "items": list(products.values())}
     print(f"  农业农村部登记、还没转过来的：{add_agri(found, agri_rows(pause))} 个", flush=True)
     print(f"  公告栏目里没有的老地标：{add_old(found, geo_query.old_products(_get, pause), geo_query.users(_get, pause))} 个", flush=True)
