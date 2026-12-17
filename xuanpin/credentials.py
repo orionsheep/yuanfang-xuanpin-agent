@@ -3,7 +3,7 @@
 选品部挑货先看「背书」：有没有国家地标、熊猫指南几星、是不是非遗……前两份名单是公开的，整份存在 data/ 里，
 查的时候不联网、也不用模型猜。查到的每一条都带公告号或产品页网址，人可以点开核对。
 
-- data/geo.json    国家知识产权局公告过的、农业农村部登记过的地理标志：省份、申请人、获准使用的企业（做法见 geo_register.py）
+- data/geo.json    国家知识产权局、原质检总局批准过的，和农业农村部登记过的地理标志：省份、申请人、获准使用的企业（做法见 geo_register.py）
                    更新：uv run python -m xuanpin.credentials refresh-geo
 - data/panda.json  熊猫指南年度榜单，每年 3 月发布一次
                    更新：uv run python -m xuanpin.credentials refresh-panda
@@ -153,6 +153,10 @@ def panda_search(keyword: str = "", area: str = "", category: str = "", month: i
 def geo_ref(entry: dict[str, Any]) -> str:
     """出处：哪个部门、哪一号。"""
     number = entry["number"]
+    if not number:
+        return "国家知识产权局的专用标志企业名单里有，没查到批准公告"
+    if number.startswith("质检总局"):
+        return f"原{number}公告"
     return f"农业农村部登记 {number}" if number.startswith("AGI") else f"国家知识产权局公告第 {number} 号"
 
 

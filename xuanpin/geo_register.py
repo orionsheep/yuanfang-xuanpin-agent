@@ -1,6 +1,6 @@
-"""国家地理标志名录：把两个部门的公开数据整理成一份本地清单 data/geo.json。
+"""国家地理标志名录：把几处公开数据整理成一份本地清单 data/geo.json。
 
-一、国家知识产权局。官网没有能按名字查的公开接口，但公告是全的，一页就列着 2018 年以来的所有公告：
+一、国家知识产权局的公告，一页就列着 2018 年机构改革以来的所有公告：
 
 - 「产品认定公告」：认定了哪些地理标志产品，每个写着省份和申请人（就是「谁家的」）。2025 年起，农业农村部
   以前登记的农产品地理标志也分批转到这里重新认定，一次一千多个。
@@ -12,7 +12,10 @@
 二、农业农村部 2008～2022 年登记的农产品地理标志（AGI 编号），全国地理标志农产品查询系统能按页取全。
 已经转到国家知识产权局的，以国家知识产权局的公告为准；还没转的（临海蜜桔、镇宁蜂糖李……）补在后面。
 
-更新（约 15 分钟，一年跑一两次就够）：uv run python -m xuanpin.credentials refresh-geo
+三、2018 年以前原质检总局批准的（会理石榴、茂名荔枝……），和全部获准使用专用标志的企业，
+在国家知识产权局另一个检索系统里，见 geo_query.py。更早的（镇江香醋、宣威火腿）只在企业名单里有，没有批准公告。
+
+更新（约半小时，一年跑一两次就够）：uv run python -m xuanpin.credentials refresh-geo
 """
 
 from __future__ import annotations
@@ -34,6 +37,8 @@ import httpx
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
+from . import geo_query
+
 SITE = "https://www.cnipa.gov.cn"
 INDEX = f"{SITE}/col/col1392/index.html"
 PRODUCTS, FIRMS = "1400", "1401"       # 两个公告栏目的编号
@@ -44,6 +49,7 @@ Chunk = tuple[float, float, str]        # 横坐标、纵坐标、文字
 
 _TAG = re.compile(r"<!--.*?-->|<script.*?</script>|<style.*?</style>|<[^>]+>", re.S)
 _CODE = re.compile(r"[0-9A-Z]{15,18}")
+_PAGE_NO = re.compile(r"(?:[-－—]+\d+)+[-－—]*$")      # 跟在最后一格后面的页码：「万宁市柠檬协会-111」
 
 
 def _get(url: str) -> httpx.Response:
@@ -134,7 +140,7 @@ def product_rows(pages: Iterator[list[Chunk]]) -> list[dict[str, str]]:
     for r in rows:           # 「新疆维吾尔自治区」一格放不下，前半截会落进产品名那一栏
         if r["province"] == "自治区" and r["name"].endswith("新疆维吾尔"):
             r |= {"name": r["name"].removesuffix("新疆维吾尔"), "province": "新疆维吾尔自治区"}
-    return [r for r in rows if r["name"]]
+    return [r | {"holder": _PAGE_NO.sub("", r["holder"])} for r in rows if r["name"]]
 
 
 def firm_rows(pages: Iterator[list[Chunk]]) -> list[tuple[str, str]]:
@@ -236,6 +242,25 @@ def add_agri(found: dict[str, Any], rows: list[dict[str, str]]) -> int:
     return len(new)
 
 
+# ---------- 2018 年以前批准的，和获准使用的企业 ----------
+
+def add_old(found: dict[str, Any], approvals: list[dict[str, str]], users: dict[str, dict[str, Any]]) -> int:
+    """补上原质检总局批准的产品，和全部获准使用专用标志的企业。返回新补了几个。"""
+    known = {plain_name(e["name"]): e for e in found["items"]}
+    before = len(known)
+    for a in approvals:
+        entry = known.setdefault(plain_name(a["name"]), {"name": a["name"], "province": "", "holder": "", "number": "", "date": "", "url": ""})
+        if not entry["date"]:            # 公告栏目里只有企业名单、没有批准公告的，出处换成当年的批准公告
+            entry |= {k: a[k] for k in ("number", "date", "url")}
+    for name, got in users.items():
+        entry = known.setdefault(plain_name(name), {"name": name, "province": "", "holder": "", "number": "", "date": "", "url": geo_query.FIRMS_PAGE})
+        names = list(dict.fromkeys([*entry.get("firms", []), *got["firms"]]))      # 公告里的是最近获准的，排在前面
+        entry |= {"province": entry["province"] or got["province"], "firms": names[:KEEP_FIRMS], "firm_count": max(len(names), entry.get("firm_count", 0)),
+                  "firm_number": entry.get("firm_number", ""), "firm_url": entry.get("firm_url") or geo_query.FIRMS_PAGE}
+    found["items"] = sorted(known.values(), key=lambda p: p["name"])
+    return len(known) - before
+
+
 # ---------- 合成清单 ----------
 
 def build(pause: float = 1.0) -> dict[str, Any]:
@@ -275,6 +300,7 @@ def build(pause: float = 1.0) -> dict[str, Any]:
         entry |= {"firms": names[:KEEP_FIRMS], "firm_count": len(names), "firm_number": got[0][1], "firm_url": got[0][2]}
     found = {"source": INDEX, "fetched": date.today().isoformat(), "items": list(products.values())}
     print(f"  农业农村部登记、还没转过来的：{add_agri(found, agri_rows(pause))} 个", flush=True)
+    print(f"  公告栏目里没有的老地标：{add_old(found, geo_query.old_products(_get, pause), geo_query.users(_get, pause))} 个", flush=True)
     return found
 
 

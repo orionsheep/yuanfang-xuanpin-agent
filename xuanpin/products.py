@@ -22,7 +22,7 @@ from typing import Any
 from .config import PROJECT_ROOT, Settings
 from .credentials import GEO_PATH, PANDA_PAGE, PANDA_PATH, geo_ref, stars_text
 from .geo_register import plain_name
-from .season import Period, Window, cn, overlaps, parse_season, period_of, season_of, solar_terms, to_md
+from .season import Period, Season, Window, cn, overlaps, parse_season, period_of, season_of, solar_terms, to_md
 
 SEED_PATH = PROJECT_ROOT / "data" / "products.json"
 EVIDENCE_PATH = PROJECT_ROOT / "data" / "evidence.json"
@@ -146,7 +146,8 @@ def _supplier_facts(evidence: dict[str, list[dict[str, Any]]]) -> list[dict[str,
         if e.get("firms"):
             more = e["firm_count"] - len(e["firms"])
             facts.append(_fact("yes", "、".join(e["firms"]) + (f" 等 {e['firm_count']} 家" if more > 0 else ""), url=e["firm_url"],
-                               note=f"获准使用「{e['name']}」地理标志的企业", ref=f"国家知识产权局公告第 {e['firm_number']} 号"))
+                               note=f"获准使用「{e['name']}」地理标志的企业",
+                               ref=f"国家知识产权局公告第 {e['firm_number']} 号" if e["firm_number"] else "国家知识产权局专用标志企业名单"))
         elif e["holder"]:
             facts.append(_fact("hint", e["holder"], note=f"「{e['name']}」地标的申请人，可以向它打听主产企业", url=e["url"]))
     return facts
@@ -394,13 +395,20 @@ def season_months(row: dict[str, Any], today: date) -> list[int]:
     return [m for m, p in months.items() if overlaps(start, end, p.first, p.last)]
 
 
-def _state(row: dict[str, Any], today: date) -> dict[str, str]:
-    """今天看在不在季：{status, label}，status 同巡检：on / peak / coming / ending / off，加一个 year（全年）。"""
+def season_at(row: dict[str, Any], day: date) -> Season | None:
+    """这一行在 day 那天看是哪一季（不在季就是下一季）。没写盛产期就用最佳赏味期。全年有货的没有季，返回 None。"""
     start, end = to_md(row["season"].get("start")), to_md(row["season"].get("end"))
     if not start or not end:
-        return {"status": "year", "label": "全年有货"}
+        return None
     best = [to_md(x) for x in row["season"].get("peak") or row["season"].get("best") or []]
-    s = season_of(Window(start, end, (best[0], best[1]) if len(best) == 2 and all(best) else None), today)
+    return season_of(Window(start, end, (best[0], best[1]) if len(best) == 2 and all(best) else None), day)
+
+
+def _state(row: dict[str, Any], today: date) -> dict[str, str]:
+    """今天看在不在季：{status, label}，status 是 on / peak / coming / ending / off，加一个 year（全年）。"""
+    s = season_at(row, today)
+    if s is None:
+        return {"status": "year", "label": "全年有货"}
     status, label = s.status()
     if status == "peak" and not row["season"].get("peak"):
         label = "最佳赏味期"

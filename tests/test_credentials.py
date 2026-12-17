@@ -4,7 +4,8 @@ import io
 import zipfile
 
 from xuanpin.credentials import _panda_entry, geo_ref, geo_search, panda_search, stars_text
-from xuanpin.geo_register import _attachment, _word_rows, add_agri, announcements, firm_rows, named_in_text, plain_name, product_rows
+from xuanpin.geo_query import FIRMS_PAGE, approved
+from xuanpin.geo_register import KEEP_FIRMS, _attachment, _word_rows, add_agri, add_old, announcements, firm_rows, named_in_text, plain_name, product_rows
 
 
 def line(y, *cells):
@@ -14,7 +15,7 @@ def line(y, *cells):
 def test_product_table():
     page = [*line(700, (80, "序号"), (160, "产品名称"), (240, "省份"), (330, "申请人"), (470, "产地范围")),
             *line(650, (85, "1"), (150, "临猗苹果"), (238, "山西省"), (300, "临猗县果业"), (430, "东至……")), *line(636, (300, "发展中心"), (430, "西至……")),
-            *line(600, (85, "1"), (91, "2"), (140, "伽师瓜"), (205, "新疆维吾尔"), (238, "自治区"), (300, "喀什地区行政公署"), (430, "南至……"))]
+            *line(600, (85, "1"), (91, "2"), (140, "伽师瓜"), (205, "新疆维吾尔"), (238, "自治区"), (300, "喀什地区行政公署-12-13"), (430, "南至……"))]
     assert product_rows(iter([page])) == [{"name": "临猗苹果", "province": "山西省", "holder": "临猗县果业发展中心"},
                                           {"name": "伽师瓜", "province": "新疆维吾尔自治区", "holder": "喀什地区行政公署"}]
 
@@ -62,6 +63,32 @@ def test_two_registers_become_one():
     assert by["黄岩蜜桔"]["number"] == "663" and by["黄岩蜜桔"]["holder"] == "黄岩果树站"
     assert geo_ref(by["临海蜜桔"]) == "农业农村部登记 AGI02861" and "第 663 号" in geo_ref(by["黄岩蜜桔"])
     assert plain_name("狼牙山柿子（磨盘柿） ") == "狼牙山柿子"
+
+
+def test_names_in_old_approvals():
+    def unread():
+        raise AssertionError("标题写全了，不该去读原文")
+
+    assert approved("关于批准对会理石榴实施地理标志产品保护的公告", unread) == ["会理石榴"]
+    assert approved("关于批准对燕潮酩酒、茅山螃蟹（茅蟹、金坛蟹）实施地理标志产品保护的公告", unread) == ["燕潮酩酒", "茅山螃蟹（茅蟹、金坛蟹）"]
+    assert approved("关于清远鸡地理标志保护产品质量技术要求有关内容变更的公告", unread) == []
+    body = "我局组织了对霍山黄芽、会理石榴等2个产品地理标志产品保护申请的审查。"
+    assert approved("关于批准对霍山黄芽等2个产品实施地理标志产品保护的公告", lambda: body) == ["霍山黄芽", "会理石榴"]
+
+
+def test_older_marks_and_licensed_firms_are_added():
+    found = {"items": [{"name": "赣南脐橙", "province": "", "holder": "", "number": "598", "date": "", "url": "u", "firms": ["新获准的公司"], "firm_count": 1,
+                        "firm_number": "598", "firm_url": "u"},
+                       {"name": "连州菜心", "province": "广东省", "holder": "连州市农业农村局", "number": "632", "date": "2025-06-01", "url": "v"}]}
+    approvals = [{"name": "赣南脐橙", "number": "质检总局 2005年第9号", "date": "2005", "url": "a"}, {"name": "连州菜心", "number": "质检总局 2010年第1号", "date": "2010", "url": "b"},
+                 {"name": "会理石榴", "number": "质检总局 2013年第135号", "date": "2013", "url": "c"}]
+    users = {"赣南脐橙": {"province": "江西省", "firms": [f"公司{i}" for i in range(20)]}, "镇江香醋": {"province": "江苏省", "firms": ["恒顺"]}}
+    assert add_old(found, approvals, users) == 2
+    by = {e["name"]: e for e in found["items"]}
+    assert (by["赣南脐橙"]["date"], by["赣南脐橙"]["province"]) == ("2005", "江西省") and geo_ref(by["赣南脐橙"]) == "原质检总局 2005年第9号公告"
+    assert by["赣南脐橙"]["firms"][0] == "新获准的公司" and len(by["赣南脐橙"]["firms"]) == KEEP_FIRMS and by["赣南脐橙"]["firm_count"] == 21
+    assert by["连州菜心"]["number"] == "632"           # 后来重新认定过的，以新的公告为准
+    assert by["会理石榴"]["date"] == "2013" and by["镇江香醋"]["url"] == FIRMS_PAGE and "没查到批准公告" in geo_ref(by["镇江香醋"])
 
 
 def test_lookup():
