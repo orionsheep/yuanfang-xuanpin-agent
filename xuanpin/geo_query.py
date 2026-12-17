@@ -35,18 +35,22 @@ _SPLIT = re.compile(r"[、，](?![^（(]*[）)])")          # 括号里的顿号
 
 
 def _rows(get: Get, path: str, pause: float, **params: str) -> list[dict[str, Any]]:
-    """一页一页取完。系统偶尔返回错误码，隔几秒再要一次。"""
+    """一页一页取完。一取就是一百多页，中间断网、系统返回错误码都碰到过：多等一会儿再要。"""
     rows: list[dict[str, Any]] = []
     page = 1
     while True:
         query = "&".join(f"{k}={quote(v)}" for k, v in {**params, "limit": str(PAGE), "page": str(page)}.items())
-        for wait in (3, 8, 0):
-            found = get(f"{API}/{path}?{query}").json()
-            if found.get("success"):
-                break
+        for wait in (3, 10, 30, 60, 0):
+            try:
+                found = get(f"{API}/{path}?{query}").json()
+                if found.get("success"):
+                    break
+                reason = str(found.get("errorMsg"))
+            except (RuntimeError, ValueError) as exc:
+                reason = str(exc)
             time.sleep(wait)
         else:
-            raise RuntimeError(f"{path} 第 {page} 页返回：{found.get('errorMsg')}")
+            raise RuntimeError(f"{path} 第 {page} 页没取到：{reason}")
         data = found["data"]
         rows += data["data"]
         if len(rows) >= int(data["count"]) or not data["data"]:
