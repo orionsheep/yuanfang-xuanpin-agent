@@ -825,6 +825,7 @@ button.act:hover { background: var(--pale); }
 .f8-head b { font-size: 14px; }
 .f8-head span:last-child:not(.mk) { color: var(--ink-3); font-size: 12.5px; }
 .f8-head .mk { flex: none; width: 34px; }
+.f8-head .mk.yes { padding: 0; letter-spacing: -1.5px; }          /* 三颗星正好放得下 */
 .facts8 ul { list-style: none; display: flex; flex-direction: column; gap: 7px; margin-top: 4px; padding: 0 0 0 42px; }
 .facts8 ul li { font-size: 13px; line-height: 1.55; }
 .facts8 ul b { font-weight: 600; }

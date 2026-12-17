@@ -119,6 +119,11 @@ def _panda_facts(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return facts
 
 
+def _loose(firm: str) -> str:
+    """企业名去掉省市县、公司性质这些字，用来看是不是只差一点。"""
+    return re.sub(r"[省市县区]|有限责任公司|股份有限公司|有限公司|专业合作社", "", firm_name(firm))
+
+
 def _licence(firm: str, marks: list[dict[str, Any]]) -> str:
     """这家企业能不能用这一行的地标。不在国家名单里不等于没有资格：也可能是协会自己授权的。"""
     marks = [e for e in marks if e.get("firms")]
@@ -127,6 +132,9 @@ def _licence(firm: str, marks: list[dict[str, Any]]) -> str:
     allowed = [e["name"] for e in marks if firm_name(firm) in e["firms"]]
     if allowed:
         return f"在国家的专用标志企业名单里，获准使用「{'、'.join(allowed)}」"
+    alike = [f for e in marks for f in e["firms"] if _loose(f) == _loose(firm)]
+    if alike:       # 「安徽南水…」和「安徽省南水…」
+        return f"国家的专用标志企业名单里写的是「{alike[0]}」，名字差一点，请核对是不是同一家"
     return f"国家的「{'、'.join(e['name'] for e in marks)}」专用标志企业名单里没有这家，要用地标得请它出示授权"
 
 
@@ -143,7 +151,12 @@ def _supplier_facts(evidence: dict[str, list[dict[str, Any]]]) -> list[dict[str,
         e = panda_entry(it.get("name") or "")
         if e and e["company"] and it["status"] != "none":
             note = f"熊猫指南上榜的「{e['brand']}」是它家的" + (f"。{it['note']}" if it.get("note") else "")
-            facts.append(_fact(it["status"], e["company"], url=e["url"], note=about(e["company"], note)))
+            same = next((f for f in facts if firm_name(f["text"]) == firm_name(e["company"])), None)
+            if same:        # agent 已经写了这家，并到一起
+                same["note"] = "。".join(x for x in (f"熊猫指南上榜的「{e['brand']}」是它家的", same.get("note")) if x)
+                same["status"] = max(same["status"], it["status"], key=lambda s: RANK[s])
+            else:
+                facts.append(_fact(it["status"], e["company"], url=e["url"], note=about(e["company"], note)))
     for e in marks:
         if e.get("firms"):
             facts.append(_fact("yes", "、".join(e["firms"][:SHOW_FIRMS]) + (f" 等 {e['firm_count']} 家" if e["firm_count"] > SHOW_FIRMS else ""), url=e["firm_url"],

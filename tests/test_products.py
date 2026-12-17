@@ -10,7 +10,8 @@ from starlette.testclient import TestClient
 
 from xuanpin.config import load_settings
 from xuanpin.guard import Access
-from xuanpin.products import (CONDITIONS, EVIDENCE_PATH, SEED_PATH, ProductError, Products, brief, geo_entry, page, panda_entry, search, table)
+from xuanpin.products import (CONDITIONS, EVIDENCE_PATH, SEED_PATH, ProductError, Products, _licence, brief, geo_entry, page, panda_entry,
+                              search, table)
 from xuanpin.season import period_of
 from xuanpin.server import create_app, first_rows
 from xuanpin.sheets import export
@@ -68,6 +69,9 @@ def test_named_suppliers_are_checked_against_the_licence_list(tmp_path):
     notes = {f["text"]: f["note"] for f in orange["checks"]["supplier"]["facts"]}
     assert "获准使用「赣南脐橙」" in notes["赣州市橙园几里农业发展有限责任公司"]
     assert "请它出示授权" in notes["赣州乐脐农业发展有限公司"]          # 可能是协会自己授权的，不能说它没有资格
+    marks = [{"name": "金寨土鸡", "firms": ["安徽省南水农业科技有限公司"]}]
+    assert "名字差一点" in _licence("安徽南水农业科技有限公司", marks) and "出示授权" in _licence("安徽南山农业科技有限公司", marks)
+    assert _licence("安徽南水农业科技有限公司", []) == ""              # 这一行没有地标，就不提授权
 
 
 def test_year_strip_agrees_with_the_list(tmp_path):
