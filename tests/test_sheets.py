@@ -45,7 +45,7 @@ def test_a_shifted_row_is_moved_back_and_marked(tmp_path):
 
 def test_same_product_in_both_sheets_is_merged_and_conflicts_are_noted(tmp_path):
     [row] = sheet(tmp_path, [(15, NAVEL)], [(4, NAVEL2)])
-    assert row["season"]["text"] == "11月–次年1月" and (row["season"]["start"], row["season"]["end"]) == ("11-01", "02-28")
+    assert row["season"]["text"].startswith("11月–次年1月；另一张表写 11月") and (row["season"]["start"], row["season"]["end"]) == ("11-01", "02-28")
     assert row["season"]["best"] == ["01-01", "01-31"] and row["relay"] == "3月接伦晚" and row["risk"] == "别用陈果；皮薄怕压"
     assert row["taste"]["sugar"] == "12–15"         # 不一样的用第一张，但要写出来让选品部定
     assert len(row["notes"]) == 2 and "上市期" in row["notes"][0] and "糖度" in row["notes"][1]

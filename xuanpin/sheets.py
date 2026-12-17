@@ -149,6 +149,7 @@ def _merge(one: dict[str, Any], two: dict[str, Any]) -> None:
     if s1["start"] and max(_gap(s1["start"], s2["start"]), _gap(s1["end"], s2["end"])) > 15:
         one["notes"].append(f"两张表的上市期不一样：全年表写「{s1['text']}」，一二季度表写「{s2['text']}」。先按合起来的范围算，请选品部定。")
         s1["start"], s1["end"] = _union(s1, s2)
+        s1["text"] = f"{s1['text']}；另一张表写 {s2['text']}"      # 条子画的是合起来的范围，字也要写全
     ranges = [[float(n) for n in re.findall(r"\d+(?:\.\d+)?", r["taste"]["sugar"])] for r in (one, two)]
     if all(len(r) == 2 for r in ranges) and (ranges[0][1] < ranges[1][0] or ranges[1][1] < ranges[0][0]):
         one["notes"].append(f"两张表的糖度对不上：全年表写 {one['taste']['sugar']}，一二季度表写 {two['taste']['sugar']}。先用全年表的，请选品部定。")
