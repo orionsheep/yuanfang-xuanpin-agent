@@ -275,3 +275,18 @@ def test_agent_export_link(tmp_path):
     with TestClient(create_app(s, access=Access()), base_url="http://127.0.0.1:8765") as client:   # 链接真能下载
         book = load_workbook(io.BytesIO(client.get(out["url"]).content))
         assert "草莓 产区" in book.worksheets[0]["A1"].value
+
+
+def test_fact_checker_only_reads_cited_pages(tmp_path):
+    """核查员只打开研究员引的网页、查名录，不自己上网找新说法；主提示词和剧本都叫它在填表前核对。"""
+    from xuanpin.agent import build_options
+    from xuanpin.config import PROJECT_ROOT
+    from xuanpin.subagents import SUBAGENTS
+    from xuanpin.tools import TOOL_NAMES
+
+    checker = SUBAGENTS["fact-checker"]
+    assert set(checker.tools) == {TOOL_NAMES["read_page"], TOOL_NAMES["lookup"]}
+    assert "原文没写" in checker.prompt and "打不开" in checker.prompt
+    assert "fact-checker" in build_options(settings(tmp_path), trace="t").system_prompt
+    for book in ("product-table", "credential-check"):
+        assert "fact-checker" in (PROJECT_ROOT / ".claude" / "skills" / book / "SKILL.md").read_text()

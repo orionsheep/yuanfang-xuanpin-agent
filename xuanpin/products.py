@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from datetime import date, datetime
 from functools import lru_cache
@@ -27,12 +28,17 @@ from .season import Period, Season, Window, cn, overlaps, parse_season, period_o
 SEED_PATH = PROJECT_ROOT / "data" / "products.json"
 EVIDENCE_PATH = PROJECT_ROOT / "data" / "evidence.json"
 TASTE_PATH = PROJECT_ROOT / "config" / "taste.json"
+
+
+def seed_path() -> Path:
+    """底表在哪。评测时用 XUANPIN_SEED 换成藏掉了被测单品的底表，免得 agent 从表里直接抄答案（见 evaluate.py）。"""
+    return Path(os.environ["XUANPIN_SEED"]) if os.environ.get("XUANPIN_SEED") else SEED_PATH
 CATEGORIES = ("水果", "蔬菜", "肉", "海鲜", "粮油")
 
 CONDITIONS: dict[str, dict[str, str]] = {
     "season": {"label": "产地应季", "short": "应季", "hint": "看产地那边是不是正在采收。大棚、温室抢早的不算，全年都有的也不算。"},
     "geo": {"label": "国家地标", "short": "地标", "hint": "国家知识产权局公告过、或者农业农村部登记过的地理标志，写明谁申请的、哪一号。"},
-    "panda": {"label": "熊猫指南", "short": "熊猫 指南", "hint": "熊猫指南 2026 年榜单，三星最高。只是同省别处的产品上榜，算线索、不算满足。"},
+    "panda": {"label": "熊猫指南", "short": "熊猫 指南", "hint": "熊猫指南 2026 年榜单，三星最高。同产区上榜的是别的品种，或者只是同省别处的产品上榜，算线索、不算满足。"},
     "heritage": {"label": "非遗", "short": "非遗", "hint": "种植或制作技艺是非物质文化遗产。醋、茶、火腿常见，鲜果很少有。"},
     "award": {"label": "有机或获奖", "short": "有机 获奖", "hint": "有有机认证，或者拿过评比的奖。"},
     "channel": {"label": "高端渠道供过", "short": "高端 渠道", "hint": "供过高端餐厅、山姆、盒马等。多半是供应商自己说的，要有报道才算满足。"},
@@ -286,9 +292,9 @@ def _similar(rows: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, 
 class Products:
     """底表 + 增量。增量文件很小，每次读写整份。"""
 
-    def __init__(self, output_dir: Path, seed: Path = SEED_PATH, evidence: Path = EVIDENCE_PATH) -> None:
+    def __init__(self, output_dir: Path, seed: Path | None = None, evidence: Path = EVIDENCE_PATH) -> None:
         self.path = output_dir / "products.json"
-        self.seed, self.evidence = seed, evidence
+        self.seed, self.evidence = seed or seed_path(), evidence
 
     def _extra(self) -> dict[str, dict[str, Any]]:
         saved = read_json(self.path, {})

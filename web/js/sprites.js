@@ -34,7 +34,7 @@ const ART = {
     '...YYYYYY...', '...YYYYYY...', '..YYYYYYYY..', '..YYYyyYYY..', '.YYy....yYY.', '.y........y.'],
 };
 
-const ROLE_ART = { main: 'berry', 'origin-researcher': 'pin', 'credential-researcher': 'medal', 'sentiment-analyst': 'bubble', 'window-scout': 'calendar', 'market-watcher': 'chart' };
+const ROLE_ART = { main: 'berry', 'origin-researcher': 'pin', 'credential-researcher': 'medal', 'sentiment-analyst': 'bubble', 'window-scout': 'calendar', 'fact-checker': 'lens', 'market-watcher': 'chart' };
 const SKILL_ART = { 'product-table': 'grid', 'season-picks': 'calendar', 'credential-check': 'medal', 'sentiment-analysis': 'bubble',
   'new-product-research': 'lens', 'season-window-patrol': 'calendar', 'market-watch': 'chart' };
 

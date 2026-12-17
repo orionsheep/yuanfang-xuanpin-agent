@@ -34,6 +34,7 @@ AGENT_INFO: dict[str, dict[str, str]] = {
     "credential-researcher": {"label": "背书与供应商调研员", "short": "背书供应商"},
     "sentiment-analyst": {"label": "口碑分析员", "short": "口碑口味"},
     "window-scout": {"label": "上市窗口调研员", "short": "上市窗口"},
+    "fact-checker": {"label": "核查员", "short": "核对来源"},
     "market-watcher": {"label": "行情监测员", "short": "批发行情"},      # 已停用，只在以前的会话里有
     "general-purpose": {"label": "临时助手", "short": "临时助手"},       # 内置角色，已停用
 }
