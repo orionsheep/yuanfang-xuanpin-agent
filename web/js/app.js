@@ -1,4 +1,4 @@
-// 入口：启动、路由（#会话id / #new）、会话列表、顶栏、输入框，把各个视图接起来。
+// 入口：启动、路由（#table 选品表 / #new 新调研 / #会话id）、会话列表、顶栏、输入框，把各个视图接起来。
 
 import { h, icon, reconcile, setText } from './dom.js';
 import { dateLabel, duration, sizeLabel } from './format.js';
@@ -6,8 +6,9 @@ import { createInspector, currentAgent } from './inspector.js';
 import { pill, statusIcon, turnLabel } from './labels.js';
 import { api, ask, closeSession, cur, exitReplay, focusTurn, isRunning, openSession, pause, play, refreshSessions, stopTurn } from './session.js';
 import { createSquad } from './squad.js';
+import { createTable, loadTable, sheet } from './table.js';
 import { createTalk } from './talk.js';
-import { actions, invalidate, onDraw, prefs, ui } from './ui.js';
+import { actions, invalidate, nextFrame, onDraw, prefs, ui } from './ui.js';
 import { loadPatrol } from './patrol.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,6 +18,7 @@ const narrow = window.matchMedia('(max-width: 859px)');
 const squad = createSquad($('squad'));
 const talk = createTalk($('talk-scroll'), $('talk-list'), $('to-latest'));
 const inspector = createInspector($('inspector'));
+const drawTable = createTable($('sheet-main'), $('sheet-side'));
 
 // ---------- 动作 ----------
 
@@ -53,6 +55,9 @@ Object.assign(actions, {
     invalidate();
   },
   fillPrompt(text) { input.value = text; grow(); input.focus(); invalidate(); },
+  go: (id) => go(id),
+  /** 从选品表发起一次调研：开一个新会话，把问题填进输入框，人看过再发。 */
+  askAgent(text) { go(null); nextFrame(() => actions.fillPrompt(text)); },
 });
 
 async function guard(work) {
@@ -69,35 +74,37 @@ async function guard(work) {
 
 const route = () => decodeURIComponent(location.hash.slice(1));
 
+/** 显示一页。看选品表时不关掉打开着的会话，回来还能接着看。 */
+function show(id, pending = '') {
+  Object.assign(ui, { rail: false, pane: 'stage', view: id === 'table' ? 'table' : 'talk' });
+  invalidate();
+  if (id === 'table') return loadTable();
+  if (id !== 'new') return id === cur.id ? undefined : guard(() => openSession(id, pending));
+  closeSession();
+  nextFrame(() => input.focus());
+  return undefined;
+}
+
 function go(id, pending = '') {
   const hash = `#${id || 'new'}`;
   if (location.hash !== hash) history.pushState(null, '', hash);
-  ui.rail = false;
-  ui.pane = 'stage';
-  if (!id) {
-    closeSession();
-    input.focus();
-    return undefined;
-  }
-  return guard(() => openSession(id, pending));
+  return show(id || 'new', pending);
 }
 
-window.addEventListener('popstate', () => {
-  const id = route();
-  if (id === 'new' || !id) closeSession();
-  else if (id !== cur.id) guard(() => openSession(id));
-});
+window.addEventListener('popstate', () => show(route() || 'table'));
 
 // ---------- 会话列表 ----------
 
 function drawRail() {
+  const now = ui.view === 'talk' ? cur.id : null;
+  $('nav-table').setAttribute('aria-current', String(ui.view === 'table'));
   const rows = [];
   const samples = ui.sessions.filter((s) => s.sample);
   rows.push(...ui.sessions.filter((s) => !s.sample));
   if (samples.length) rows.push({ id: 'samples', group: '示例' }, ...samples);
   reconcile($('rail-list'), rows, {
     key: (s) => s.id,
-    version: (s) => (s.group ? s.group : [s.title, s.status, s.duration_ms, s.cards.length, s.id === cur.id].join('|')),
+    version: (s) => (s.group ? s.group : [s.title, s.status, s.duration_ms, s.cards.length, s.id === now].join('|')),
     render: (s) => {
       if (s.group) return h('p', { class: 'rail-group' }, s.group);
       const score = Math.max(0, ...s.cards.map((c) => c.score || 0));   // 有好几张卡时显示最高的
@@ -107,7 +114,7 @@ function drawRail() {
         s.status === 'success' ? h('span', null, duration(s.duration_ms)) : h('span', { class: bad ? 'bad' : '' }, turnLabel(s.status)),
         score > 0 && h('span', null, `推荐 ${score}/5`),
       ];
-      return h('button', { class: 'session', type: 'button', 'aria-current': String(s.id === cur.id), onclick: () => go(s.id) },
+      return h('button', { class: 'session', type: 'button', 'aria-current': String(s.id === now), onclick: () => go(s.id) },
         h('span', { class: 'session-title' }, s.title || '未命名'),
         h('span', { class: 'session-meta' }, s.status === 'running' && statusIcon('running'), meta));
     },
@@ -163,7 +170,7 @@ $('rules-form').addEventListener('submit', (e) => {
 // ---------- 顶栏 ----------
 
 /** 改名、删除只给自己的会话，而且不在跑、不在回放的时候。 */
-const editable = () => Boolean(cur.id && cur.summary && !cur.summary.sample && !isRunning() && !cur.replay);
+const editable = () => Boolean(ui.view === 'talk' && cur.id && cur.summary && !cur.summary.sample && !isRunning() && !cur.replay);
 
 async function saveTitle(text) {
   if (!ui.renaming) return;
@@ -229,14 +236,17 @@ function drawActions() {
 }
 
 function drawTop() {
+  const onTable = ui.view === 'table';
   const first = cur.full.turns[0];
   const asked = first ? first.prompt : cur.pending || (cur.id === null ? '新调研' : '');
-  const title = cur.summary && cur.summary.renamed ? cur.summary.title : asked;
+  const title = onTable ? '选品表' : cur.summary && cur.summary.renamed ? cur.summary.title : asked;
   drawTitle(title);
   drawActions();
-  document.title = title && cur.id ? `${title}｜选品研究台` : '选品研究台';
+  document.title = title && (onTable || cur.id) ? `${title}｜选品研究台` : '选品研究台';
+  app.dataset.view = ui.view;
   let status = null;
-  if (cur.offline) status = pill('interrupted', '连接断开，正在重连');
+  if (onTable) status = null;
+  else if (cur.offline) status = pill('interrupted', '连接断开，正在重连');
   else if (cur.replay) status = h('span', { class: 'pill' }, icon('replay', 13), '回放中');
   else if (cur.id !== null) {
     const last = cur.full.turns[cur.full.turns.length - 1];
@@ -381,6 +391,8 @@ $('composer').addEventListener('drop', (e) => {
   addFiles([...e.dataTransfer.files]);
 });
 
+$('nav-table').prepend(icon('feishu', 17));
+$('nav-table').addEventListener('click', () => go('table'));
 $('new-session').prepend(icon('plus'));
 $('new-session').addEventListener('click', () => go(null));
 $('rail-toggle').append(icon('menu', 18));
@@ -397,10 +409,10 @@ $('theme').addEventListener('click', () => {
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (ui.rail) { ui.rail = false; invalidate(); } else if (cur.replay) exitReplay();
+    if (ui.rail) { ui.rail = false; invalidate(); } else if (ui.view === 'table') { if (sheet.row) actions.pickRow(null); } else if (cur.replay) exitReplay();
     return;
   }
-  if (e.key !== ' ' || e.target.closest('button, a, input, textarea, [role="slider"]')) return;
+  if (ui.view === 'table' || e.key !== ' ' || e.target.closest('button, a, input, textarea, [role="slider"]')) return;
   const turn = focusTurn(cur.full);
   if (!turn || !turn.agentIds.length || isRunning()) return;
   e.preventDefault();
@@ -439,6 +451,7 @@ onDraw(() => {
   drawRail();
   drawRules();
   drawUsage();
+  if (ui.view === 'table') { drawTable(); return; }
   squad.draw();
   talk.draw();
   drawComposer();
@@ -457,11 +470,9 @@ guard(async () => {
   Object.assign(ui, { meta, sessions, limits, rules: rules || [] });
   loadPatrol();
   const want = route();
-  const first = sessions[0];
-  if (want === 'new' || (!want && !first)) go(null);
-  else if (sessions.some((s) => s.id === want)) await go(want);
-  else if (first) {
-    history.replaceState(null, '', `#${first.id}`);
-    await go(first.id);
-  } else go(null);
+  if (want === 'new' || sessions.some((s) => s.id === want)) await show(want);
+  else {
+    history.replaceState(null, '', '#table');
+    await show('table');
+  }
 });

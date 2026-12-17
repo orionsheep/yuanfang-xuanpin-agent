@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="app" id="app" data-pane="stage">
+  <div class="app" id="app" data-pane="stage" data-view="table">
     <header class="top">
       <button class="icon-btn rail-toggle" id="rail-toggle" type="button" aria-label="会话列表" aria-expanded="false"></button>
       <div class="brand">
@@ -27,7 +27,8 @@
 
     <div class="alert" id="alert" role="alert" hidden></div>
 
-    <nav class="rail" id="rail" aria-label="会话列表">
+    <nav class="rail" id="rail" aria-label="选品表和会话列表">
+      <button class="nav-btn" id="nav-table" type="button">选品表</button>
       <button class="new-btn" id="new-session" type="button">新调研</button>
       <div class="rail-list" id="rail-list"></div>
       <section class="rules" aria-label="选品规矩">
@@ -69,6 +70,11 @@
     </main>
 
     <aside class="inspector" id="inspector" aria-label="品类卡、研究员和来源"></aside>
+
+    <section class="sheet" id="sheet" aria-label="选品表">
+      <div class="sheet-main" id="sheet-main"></div>
+      <aside class="sheet-side" id="sheet-side" aria-label="这一行的详情" hidden></aside>
+    </section>
   </div>
   <form class="gate" id="gate" hidden>
     <div class="gate-box">

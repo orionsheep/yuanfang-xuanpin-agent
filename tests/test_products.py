@@ -1,0 +1,168 @@
+"""选品表：八个条件的判断、agent 填表的规矩、核对和丢掉、导出、接口。不联网，不花钱。"""
+
+import io
+import json
+from datetime import date
+
+import pytest
+from openpyxl import load_workbook
+from starlette.testclient import TestClient
+
+from xuanpin.config import load_settings
+from xuanpin.guard import Access
+from xuanpin.products import (CONDITIONS, EVIDENCE_PATH, SEED_PATH, ProductError, Products, brief, geo_entry, page, panda_entry, search, table)
+from xuanpin.season import period_of
+from xuanpin.server import create_app
+from xuanpin.sheets import export
+
+TODAY = date(2026, 12, 17)
+NEW = {"name": "连州菜心", "origin": "广东清远连州", "category": "蔬菜", "group": "叶菜", "variety": "菜心", "season": "11月–次年2月",
+       "taste": {"style": "清甜、脆嫩"}, "points": "霜后更甜", "risk": "货架期短", "sources": ["https://example.com/a"],
+       "credentials": [{"type": "国家地标", "status": "有", "name": "连州菜心"}]}
+
+
+def settings(tmp_path):
+    base = load_settings()
+    return type(base)(**{**base.__dict__, "output_dir": tmp_path})
+
+
+def row(products, rid, month=12):
+    return next(r for r in table(products, period_of(TODAY, month), TODAY) if r["id"] == rid)
+
+
+def test_every_evidence_name_is_in_the_registers():
+    rows = {r["id"]: r for r in json.loads(SEED_PATH.read_text())["rows"]}
+    evidence = json.loads(EVIDENCE_PATH.read_text())
+    assert set(evidence) == set(rows)
+    for rid, kinds in evidence.items():
+        for it in kinds["geo"]:
+            assert not it.get("name") or it.get("url") or geo_entry(it["name"]), (rows[rid]["name"], it["name"])
+            assert it["status"] != "yes" or it.get("name")
+        for it in kinds["panda"]:
+            assert not it.get("name") or panda_entry(it["name"]), (rows[rid]["name"], it["name"])
+
+
+def test_conditions_are_judged_by_code(tmp_path):
+    products = Products(tmp_path)
+    berry = row(products, "a46")                 # 丹东 99 草莓
+    checks = {k: v["status"] for k, v in berry["checks"].items()}
+    assert checks == {"season": "yes", "geo": "yes", "panda": "yes", "supplier": "yes", "taste": "none",
+                      "heritage": "todo", "award": "todo", "channel": "todo"}
+    assert berry["score"] == 4
+    geo = berry["checks"]["geo"]["facts"][0]
+    assert geo["text"] == "丹东草莓" and geo["holder"] and geo["ref"].startswith("国家知识产权局公告第") and geo["url"].startswith("https://www.cnipa.gov.cn/")
+    assert row(products, "a46", month=7)["checks"]["season"]["status"] == "none"
+
+
+def test_greenhouse_year_round_and_hints_do_not_count(tmp_path):
+    products = Products(tmp_path)
+    assert row(products, "b13", month=3)["checks"]["season"]["status"] == "hint"      # 大连设施大樱桃：大棚抢早
+    assert row(products, "b13")["months"] == []
+    red = row(products, "a10")                   # 象山红美人：地标只在报道里见过
+    assert red["checks"]["geo"]["status"] == "hint" and red["checks"]["panda"]["facts"][0]["stars"] == 3
+    assert red["score"] == sum(c["status"] == "yes" for c in red["checks"].values())
+
+
+def test_year_strip_agrees_with_the_list(tmp_path):
+    data = page(settings(tmp_path), period_of(TODAY, 12), TODAY)
+    assert sum(12 in r["months"] for r in data["rows"]) == sum(r["checks"]["season"]["status"] == "yes" for r in data["rows"])
+    assert len(data["terms"]) == 24 and [t["name"] for t in data["terms"] if t["now"]] == ["大雪"]
+    assert [c["key"] for c in data["conditions"]] == list(CONDITIONS)
+
+
+def test_agent_adds_a_row(tmp_path):
+    products = Products(tmp_path)
+    saved = products.save(NEW, trace="t1")
+    assert saved["new"] and not saved["warnings"]
+    r = row(products, saved["id"])
+    assert (r["by"], r["confirmed"], r["trace"], r["category"]) == ("agent", False, "t1", "蔬菜")
+    assert r["checks"]["season"]["status"] == "yes" and r["checks"]["geo"]["facts"][0]["holder"].startswith("连州市")
+    assert r["checks"]["supplier"]["status"] == "yes"          # 获准使用地标的企业自动带出来
+    again = products.save({"name": "连州菜心", "credentials": [{"type": "非遗", "status": "没查到"}]})
+    assert again["id"] == saved["id"] and not again["new"]
+    r = row(products, saved["id"])
+    assert r["checks"]["heritage"]["status"] == "none" and r["checks"]["geo"]["status"] == "yes"     # 以前填的还在
+    assert "连州菜心" in brief(r) and "非遗✗" in brief(r)
+
+
+@pytest.mark.parametrize("credential, words", [
+    ({"type": "国家地标", "status": "有", "name": "根本没有的地标"}, "名录里没有"),
+    ({"type": "熊猫指南", "status": "有", "name": "没上榜的牌子"}, "榜单里没有"),
+    ({"type": "非遗", "status": "有", "name": "某某技艺"}, "没有来源网址"),
+    ({"type": "高端渠道", "status": "有", "name": "供应商自称供过山姆", "url": "https://example.com/x"}, "自己说的"),
+])
+def test_unproven_credentials_become_hints(tmp_path, credential, words):
+    products = Products(tmp_path)
+    saved = products.save({**NEW, "credentials": [credential]})
+    assert any(words in w for w in saved["warnings"])
+    key = {"国家地标": "geo", "熊猫指南": "panda", "非遗": "heritage", "高端渠道": "channel"}[credential["type"]]
+    assert row(products, saved["id"])["checks"][key]["status"] == "hint"
+
+
+@pytest.mark.parametrize("bad, words", [
+    ({"category": "电器"}, "category"), ({"season": "随缘"}, "上市期"), ({"origin": ""}, "origin"),
+    ({"credentials": [{"type": "网红推荐", "status": "有"}]}, "type"), ({"credentials": [{"type": "非遗", "status": "大概有"}]}, "status"),
+])
+def test_bad_rows_are_refused_with_a_reason(tmp_path, bad, words):
+    with pytest.raises(ProductError, match=words):
+        Products(tmp_path).save({**NEW, **bad})
+    assert not (tmp_path / "products.json").exists()
+
+
+def test_seed_rows_keep_their_content(tmp_path):
+    products = Products(tmp_path)
+    before = products.find("a46")
+    products.save({"id": "a46", "name": "改个名字", "points": "改看点", "credentials": [
+        {"type": "有机或获奖", "status": "有", "name": "某某奖", "year": 2025, "url": "https://example.com/p"}]})
+    after = products.find("a46")
+    assert (after["name"], after["points"]) == (before["name"], before["points"]) and not after["confirmed"]
+    r = row(products, "a46")
+    assert r["score"] == 5 and r["checks"]["award"]["facts"][0]["by"] == "agent"
+    products.confirm("a46")
+    assert products.find("a46")["confirmed"]
+    products.discard("a46")
+    assert row(products, "a46")["score"] == 4
+    assert "某某奖" in (tmp_path / "trash" / "products.jsonl").read_text()
+    with pytest.raises(ProductError):
+        products.discard("a46")
+
+
+def test_search_for_the_agent(tmp_path):
+    products = Products(tmp_path)
+    names = [r["name"] for r in search(products, period_of(TODAY, 12), TODAY, keyword="红美人")]
+    assert set(names) == {"象山红美人", "眉山红美人", "台州产区红美人（黄岩／临海）"}
+    best = search(products, period_of(TODAY, 12), TODAY, category="水果", conditions=["国家地标", "熊猫指南"], in_season=True)
+    assert best and all(r["checks"][k]["status"] == "yes" for r in best for k in ("season", "geo", "panda"))
+
+
+def test_export_never_writes_formulas(tmp_path):
+    products = Products(tmp_path)
+    products.save({**NEW, "points": "=HYPERLINK(\"http://evil\")\x01"})
+    period = period_of(TODAY, 12)
+    rows = [r for r in table(products, period, TODAY) if r["category"] == "蔬菜" or r["id"] == "a46"]
+    book = load_workbook(io.BytesIO(export(rows, [{"key": k, **v} for k, v in CONDITIONS.items()], period.label)))
+    assert set(book.sheetnames) == {"水果", "蔬菜"}
+    fruit = book["水果"]
+    heads = [c.value for c in fruit[1]]
+    assert heads[:4] == ["大类", "单品", "品种", "核心产区"] or "核心产区" in heads
+    assert "满足几条（12 月）" in heads and "国家地标" in heads
+    assert all(c.data_type != "f" for ws in book for line in ws.iter_rows() for c in line)
+    veg = book["蔬菜"]
+    assert any("还没人核对" in str(c.value) for c in veg[2])
+
+
+def test_routes(tmp_path):
+    with TestClient(create_app(settings(tmp_path), access=Access()), base_url="http://127.0.0.1:8765") as client:
+        data = client.get("/api/products?term=冬至").json()
+        assert data["period"]["label"] == "冬至" and len(data["rows"]) == 120
+        assert "1 到 12" in client.get("/api/products?month=13").json()["error"]
+        assert client.get("/api/products?term=春分节").status_code == 400
+        sheet = client.get("/api/products/export?month=12&ids=a46,a10")
+        assert sheet.headers["content-type"].startswith("application/vnd.openxmlformats")
+        assert load_workbook(io.BytesIO(sheet.content))["水果"].max_row == 3
+        assert client.post("/api/products/a46/confirm", json={}).status_code == 404       # 没有要核对的
+        Products(tmp_path).save(NEW)
+        rid = next(r["id"] for r in client.get("/api/products").json()["rows"] if r["name"] == "连州菜心")
+        assert client.post(f"/api/products/{rid}/confirm", json={}).status_code == 200
+        assert client.post(f"/api/products/{rid}/discard", json={}).status_code == 200
+        assert all(r["id"] != rid for r in client.get("/api/products").json()["rows"])

@@ -8,6 +8,7 @@ export const prefs = {
 };
 
 export const ui = {
+  view: 'table',          // table 选品表 / talk 调研
   meta: null,             // /api/meta
   sessions: [],           // 会话列表
   limits: null,           // 今天开始了几轮、每天上限
