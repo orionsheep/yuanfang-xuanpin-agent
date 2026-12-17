@@ -1077,16 +1077,12 @@ body { font-size: 14px; letter-spacing: .01em; }
 .agent-av svg { width: 100%; height: 100%; overflow: visible; }
 .agent-av { border-radius: 50%; box-shadow: 0 1px 3px rgb(0 0 0 / 14%); }
 .agent-av .av-bg { fill: #fff; stroke: #D5E3DE; stroke-width: 2.5; }
-.agent-av .av-hill { fill: #2C7A66; }
-.agent-av .av-water { fill: #3A93D1; }
-.agent-av .av-mark { transform-origin: 50px 52px; transform: translateY(-3px) scale(1.12); }
+.agent-av .av-mark { transform-origin: 50px 50px; }
 .agent-av .av-ring { fill: none; stroke: #3A93D1; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 70 226; opacity: 0; transform-origin: 50px 50px; }
 .agent-av[data-state="think"] .av-ring, .agent-av[data-state="busy"] .av-ring { opacity: 1; animation: av-spin 1.4s linear infinite; }
-.agent-av[data-state="busy"] .av-water { animation: av-wave 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: left bottom; }
 .agent-av[data-state="happy"] .av-mark { animation: av-hop .9s var(--spring) 1; }
 @keyframes av-spin { to { transform: rotate(360deg); } }
-@keyframes av-wave { 50% { transform: scaleY(1.12); } }
-@keyframes av-hop { 35% { transform: translateY(-11px) scale(1.12); } 70% { transform: translateY(-1px) scale(1.12); } 100% { transform: translateY(-3px) scale(1.12); } }
+@keyframes av-hop { 35% { transform: translateY(-8px); } 70% { transform: translateY(2px); } 100% { transform: none; } }
 /* 对话里 Agent 的回复：左边一个小头像 */
 .say-row { display: flex; align-items: flex-start; gap: 10px; }
 .say-row > .agent-av { margin-top: 2px; }
