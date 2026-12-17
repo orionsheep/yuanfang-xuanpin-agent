@@ -83,7 +83,7 @@ SAVE_SCHEMA: dict[str, Any] = {
                             "properties": {
                                 "type": {"type": "string", "enum": list(TYPE_WORDS)},
                                 "status": {"type": "string", "enum": list(STATUS_WORDS), "description": "有：有来源能证明。线索：供应商自己说的、只沾边的。没查到：查过没有"},
-                                "name": {"type": "string", "description": "叫什么：地标和熊猫指南照抄 lookup_credentials 给的名字；供应商写企业全名；获奖写奖项名"},
+                                "name": {"type": "string", "description": "叫什么：地标和熊猫指南照抄 lookup_credentials 给的名字；供应商写企业全名，一条只写一家；获奖写奖项名"},
                                 "holder": {"type": "string", "description": "是谁的：申请人、保护单位、获奖或供货的企业"},
                                 "year": {"type": "integer", "description": "哪一年"},
                                 "note": {"type": "string", "description": "补充说明，如 只管某个镇、要向供应商要哪张证"},

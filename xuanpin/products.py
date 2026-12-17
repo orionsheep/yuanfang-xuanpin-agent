@@ -124,18 +124,34 @@ def _loose(firm: str) -> str:
     return re.sub(r"[省市县区]|有限责任公司|股份有限公司|有限公司|专业合作社", "", firm_name(firm))
 
 
-def _licence(firm: str, marks: list[dict[str, Any]]) -> str:
-    """这家企业能不能用这一行的地标。不在国家名单里不等于没有资格：也可能是协会自己授权的。"""
+def _licence(text: str, marks: list[dict[str, Any]]) -> str:
+    """写的企业能不能用这一行的地标。不在国家名单里不等于没有资格：也可能是协会自己授权的。"""
     marks = [e for e in marks if e.get("firms")]
-    if not firm or not marks:
+    firms = [f.strip() for f in re.split(r"[、，,；;]", text) if f.strip()]
+    if not firms or not marks:
         return ""
-    allowed = [e["name"] for e in marks if firm_name(firm) in e["firms"]]
-    if allowed:
-        return f"在国家的专用标志企业名单里，获准使用「{'、'.join(allowed)}」"
-    alike = [f for e in marks for f in e["firms"] if _loose(f) == _loose(firm)]
-    if alike:       # 「安徽南水…」和「安徽省南水…」
-        return f"国家的专用标志企业名单里写的是「{alike[0]}」，名字差一点，请核对是不是同一家"
-    return f"国家的「{'、'.join(e['name'] for e in marks)}」专用标志企业名单里没有这家，要用地标得请它出示授权"
+    listed, alike, missing = {}, {}, []          # 一条里可能写了好几家，一家一家对
+    for firm in firms:
+        allowed = [e["name"] for e in marks if firm_name(firm) in e["firms"]]
+        near = next((f for e in marks for f in e["firms"] if _loose(f) == _loose(firm)), "")      # 「安徽南水…」和「安徽省南水…」
+        if allowed:
+            listed[firm] = "、".join(allowed)
+        elif near:
+            alike[firm] = near
+        else:
+            missing.append(firm)
+    if len(firms) == 1:
+        if listed:
+            return f"在国家的专用标志企业名单里，获准使用「{listed[firms[0]]}」"
+        if alike:
+            return f"国家的专用标志企业名单里写的是「{alike[firms[0]]}」，名字差一点，请核对是不是同一家"
+        return f"国家的「{'、'.join(e['name'] for e in marks)}」专用标志企业名单里没有这家，要用地标得请它出示授权"
+    if len(listed) == len(firms):
+        return "这几家都在国家的专用标志企业名单里"
+    return "；".join(x for x in (
+        f"在国家的专用标志企业名单里的：{'、'.join(listed)}" if listed else "",
+        f"名字和名单差一点、请核对的：{'、'.join(f'{f}（名单里写「{g}」）' for f, g in alike.items())}" if alike else "",
+        f"名单里没有、要用地标得请它出示授权的：{'、'.join(missing)}" if missing else "") if x)
 
 
 def _supplier_facts(evidence: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:

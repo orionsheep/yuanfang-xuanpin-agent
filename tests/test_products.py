@@ -72,6 +72,10 @@ def test_named_suppliers_are_checked_against_the_licence_list(tmp_path):
     marks = [{"name": "金寨土鸡", "firms": ["安徽省南水农业科技有限公司"]}]
     assert "名字差一点" in _licence("安徽南水农业科技有限公司", marks) and "出示授权" in _licence("安徽南山农业科技有限公司", marks)
     assert _licence("安徽南水农业科技有限公司", []) == ""              # 这一行没有地标，就不提授权
+    marks[0]["firms"].append("金寨先行时代农业开发有限公司")           # 一条里写了几家的，一家一家对
+    assert _licence("安徽省南水农业科技有限公司、金寨先行时代农业开发有限公司", marks) == "这几家都在国家的专用标志企业名单里"
+    mixed = _licence("金寨先行时代农业开发有限公司、安徽南山农业科技有限公司", marks)
+    assert "名单里的：金寨先行时代农业开发有限公司；" in mixed and mixed.endswith("出示授权的：安徽南山农业科技有限公司")
 
 
 def test_year_strip_agrees_with_the_list(tmp_path):
