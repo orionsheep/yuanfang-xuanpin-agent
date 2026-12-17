@@ -57,7 +57,7 @@ export function strip(row, ax, period) {
 export function mark(cond, check) {
   const first = check.facts[0];
   const title = `${cond.label}：${STATUS[check.status]}${first ? `。${first.text}` : ''}`;
-  const body = check.status === 'yes' ? (cond.key === 'panda' && first.stars ? '★'.repeat(first.stars) : icon('check', 13))
+  const body = check.status === 'yes' ? (cond.key === 'panda' && first && first.stars ? '★'.repeat(first.stars) : icon('check', 13))
     : { hint: '线索', none: '—', todo: '·' }[check.status];
   return h('span', { class: `mk ${check.status}`, title, 'aria-label': title }, body);
 }

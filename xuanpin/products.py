@@ -100,7 +100,7 @@ def panda_entry(name: str) -> dict[str, Any] | None:
 # ---------- 八个条件 ----------
 
 def _fact(status: str, text: str, **more: Any) -> dict[str, Any]:
-    return {"status": status, "text": text, **{k: v for k, v in more.items() if v not in (None, "", [])}}
+    return {"status": status, "text": text or ("查过，没有" if status == "none" else "没写依据"), **{k: v for k, v in more.items() if v not in (None, "", [])}}
 
 
 def _geo_facts(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
