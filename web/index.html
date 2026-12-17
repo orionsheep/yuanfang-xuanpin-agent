@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>选品研究台</title>
+  <title>时令选品 Agent</title>
   <link rel="icon" type="image/png" href="assets/yonglian-seal.png">
   <script>
     // 默认浅色，和报名系统一致；选过深色的，要在首帧之前定下来，避免闪一下
@@ -18,7 +18,7 @@
       <div class="brand">
         <img class="logo-on-light" src="assets/yonglian-logo-dark.png" width="85" height="28" alt="永联实业">
         <img class="logo-on-dark" src="assets/yonglian-logo-light.png" width="85" height="28" alt="永联实业">
-        <span class="brand-name">选品研究台</span>
+        <span class="brand-name">时令选品 Agent</span>
       </div>
       <div class="top-title" id="top-title"></div>
       <div class="top-actions" id="top-actions"></div>
@@ -67,7 +67,7 @@
       <div class="sd-body">
         <section class="sd-sec" id="sd-model">
           <h3><span class="sd-n">1</span>模型 <em class="sd-need">必填</em></h3>
-          <p class="sd-help">小河豚和研究员用它来想和写。没有 Key 只能看已有的会话。</p>
+          <p class="sd-help">Agent 和研究员用它来想和写。没有 Key 只能看已有的会话。</p>
           <div class="sd-seg" role="radiogroup" aria-label="模型服务">
             <button type="button" role="radio" data-provider="deepseek">DeepSeek</button>
             <button type="button" role="radio" data-provider="custom">自己的模型</button>
@@ -82,7 +82,7 @@
             </span>
             <a class="sd-link" id="sd-apply" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">去 DeepSeek 申请 Key</a></label>
           <div class="sd-grid3">
-            <label class="sd-field"><span>主模型 <small>小河豚</small></span><input id="sd-main_model" spellcheck="false"></label>
+            <label class="sd-field"><span>主模型 <small>Agent</small></span><input id="sd-main_model" spellcheck="false"></label>
             <label class="sd-field"><span>研究员模型</span><input id="sd-sub_model" spellcheck="false"></label>
             <label class="sd-field"><span>思考强度</span>
               <select id="sd-effort"><option value="low">low 快</option><option value="medium">medium</option><option value="high">high 推荐</option><option value="max">max 最细</option></select></label>
@@ -160,7 +160,7 @@
   <form class="gate" id="gate" hidden>
     <div class="gate-box">
       <img src="assets/yonglian-seal.png" width="44" height="44" alt="">
-      <h1>选品研究台</h1>
+      <h1>时令选品 Agent</h1>
       <p>这个研究台设了访问口令，输一次，12 小时内不用再输。</p>
       <label class="sr-only" for="gate-key">访问口令</label>
       <input id="gate-key" type="password" autocomplete="current-password" placeholder="访问口令">

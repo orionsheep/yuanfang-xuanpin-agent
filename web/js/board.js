@@ -1,9 +1,9 @@
-// 无限画布：每次调研一张，小河豚用 draw_board 往上建节点和连线（#board/会话编号）。
+// 无限画布：每次调研一张，Agent 用 draw_board 往上建节点和连线（#board/会话编号）。
 // 节点按 parent 自动排成从左往右的树；同事可以拖动节点（连同下面挂的）、拖动画布、缩放，导出图片、SVG 或大纲。
 // 整张画用 SVG 画，导出的就是看到的这张。颜色写死，不跟深浅主题走，导出的图在哪儿看都一样。
 
 import { h, icon, svg } from './dom.js';
-import { fugu } from './fugu.js';
+import { agentAvatar } from './avatar.js';
 import { api } from './session.js';
 import { actions, invalidate, nextFrame, ui } from './ui.js';
 
@@ -334,7 +334,7 @@ export function createBoard(root) {
     world.replaceChildren(paint(bd.view, bd.data.title, bd.picked));
   }
 
-  // 调研还在跑时小河豚可能正在画：隔几秒取一次
+  // 调研还在跑时 Agent 可能正在画：隔几秒取一次
   setInterval(() => { if (ui.view === 'board' && bd.sid && !document.hidden && !drag) loadBoard(bd.sid); }, 3000);
 
   let built = '';
@@ -362,8 +362,8 @@ export function createBoard(root) {
     empty.hidden = data.nodes.length > 0;
     if (!data.nodes.length && !empty.firstChild) {
       const ask = (text) => { actions.go(bd.sid); nextFrame(() => actions.fillPrompt(text)); };
-      empty.append(fugu(72, 'idle'), h('b', null, '这张画布还空着'),
-        h('p', null, '回到对话里跟小河豚说「画到画布上」，它会把这次查到的品种、产区建在这里，同一个品种只出现一次。'),
+      empty.append(agentAvatar(72, 'idle'), h('b', null, '这张画布还空着'),
+        h('p', null, '回到对话里跟 Agent 说「画到画布上」，它会把这次查到的品种、产区建在这里，同一个品种只出现一次。'),
         h('div', { class: 'bd-empty-acts' },
           h('button', { type: 'button', class: 'cv-pill', onclick: () => ask('把这次调研填进选品表的行画到无限画布上：按品种分好，每个品种下面列它的产区。') }, icon('canvas', 14), '把选品表画上去'),
           h('button', { type: 'button', class: 'cv-pill', onclick: () => ask('在无限画布上画一张接档图：按上市时间先后，把这次查到的产区连起来。') }, icon('canvas', 14), '画一张接档图')));
@@ -378,7 +378,7 @@ export function createBoard(root) {
         h('b', null, n.text), n.note && h('p', null, n.note),
         n.kids.length > 0 && h('p', { class: 'muted' }, `下面挂着 ${n.kids.length} 个`),
         n.rid && h('button', { type: 'button', class: 'cv-pill', onclick: () => { actions.go('table'); nextFrame(() => actions.pickRow(n.rid)); } }, icon('table', 14), '在选品表里看'),
-        h('button', { type: 'button', class: 'cv-pill', onclick: () => { actions.go(bd.sid); nextFrame(() => actions.fillPrompt(`在无限画布上，给「${n.text}」再补充：`)); } }, icon('edit', 14), '让小河豚改这里'),
+        h('button', { type: 'button', class: 'cv-pill', onclick: () => { actions.go(bd.sid); nextFrame(() => actions.fillPrompt(`在无限画布上，给「${n.text}」再补充：`)); } }, icon('edit', 14), '让 Agent 改这里'),
       ].filter(Boolean) : []));
     }
   };

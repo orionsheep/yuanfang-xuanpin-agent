@@ -3,7 +3,7 @@
 // 每张卡片是一个「单品 × 产区」，左右位置和宽度就是它的上市期。右边是《全国非遗食材目录》的供应商，和同名单品连线。
 
 import { h, icon, svg } from './dom.js';
-import { fugu, setMood } from './fugu.js';
+import { agentAvatar, setMood } from './avatar.js';
 import { detail, scoreBox, STATUS, tagsOf } from './row.js';
 import { api } from './session.js';
 import { loadTable, review, sheet } from './table.js';
@@ -102,7 +102,7 @@ function layout(data, heritage) {
       zone.lanes.push(lane);
       cy += 18;
     });
-    if (!rows.length) cy += 150;                    // 空区：留地方放「让河豚去查」
+    if (!rows.length) cy += 150;                    // 空区：留地方放「让 Agent 去查」
     let sy = y + ZONE_HEAD;
     const mine = heritage.filter((it) => it.category === cat).sort((p, q) => q.rank - p.rank || p.region.localeCompare(q.region, 'zh'));
     for (const it of mine) {
@@ -163,7 +163,7 @@ function zoneEl(z, data) {
   if (!z.rows) {
     const eg = { 蔬菜: '菜心', 肉: '土鸡', 海鲜: '大黄鱼', 粮油: '香醋', 茶饮: '龙井' }[z.cat] || z.cat;
     parts.push(h('div', { class: 'cv-empty', style: { top: `${z.y + ZONE_HEAD}px`, left: `${LEFT}px` } },
-      fugu(56, 'idle'), h('div', null, h('b', null, `${z.cat}这块还空着`), h('p', null, `说一个单品，小河豚把它的产区一个个查出来，摆到画布上。`),
+      agentAvatar(56, 'idle'), h('div', null, h('b', null, `${z.cat}这块还空着`), h('p', null, `说一个单品，Agent 把它的产区一个个查出来，摆到画布上。`),
         h('button', { type: 'button', class: 'cv-pill', onclick: () => actions.askAgent(`${eg}有哪些核心产区？各自什么时候上市、有什么背书？填进选品表。`) }, icon('search', 14), `查查${eg}`))));
   }
   for (const lane of z.lanes) {
@@ -266,14 +266,14 @@ function paintLinks() {
   }
 }
 
-// ---------- 小河豚说的话 ----------
+// ---------- Agent 说的话 ----------
 
-/** 画布底部的问话框：筛选、搭组合、补调研这类事都交给小河豚，画布只负责看。 */
+/** 画布底部的问话框：筛选、搭组合、补调研这类事都交给 Agent，画布只负责看。 */
 export function askBar(hint) {
-  const input = h('input', { type: 'text', placeholder: hint, 'aria-label': '问小河豚', enterkeyhint: 'send' });
+  const input = h('input', { type: 'text', placeholder: hint, 'aria-label': '问 Agent', enterkeyhint: 'send' });
   const send = () => { const v = input.value.trim(); if (v) { input.value = ''; actions.askNow(v); } };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send(); } });
-  return h('div', { class: 'cv-ask' }, input, h('button', { type: 'button', 'aria-label': '发给小河豚', onclick: send }, icon('send', 16)));
+  return h('div', { class: 'cv-ask' }, input, h('button', { type: 'button', 'aria-label': '发给 Agent', onclick: send }, icon('send', 16)));
 }
 
 function dockSay(data) {
@@ -324,10 +324,10 @@ export function createCanvas(root) {
     h('button', { type: 'button', 'aria-label': '放大', onclick: () => zoomAt(1.25, view.clientWidth / 2, view.clientHeight / 2) }, icon('plus', 16)),
     h('button', { type: 'button', 'aria-label': '看全部', title: '看全部', onclick: () => fitAll() }, icon('fit', 16)));
   const mini = h('canvas', { class: 'cv-mini', width: 200, height: 132, 'aria-label': '小地图：点一下跳过去' });
-  const mascot = fugu(64, 'idle', '小河豚');
+  const mascot = agentAvatar(64, 'idle', '时令选品 Agent');
   const sayText = h('p', { class: 'cv-say', role: 'status' });
   const sayActs = h('div', { class: 'cv-say-acts' });
-  const dock = h('div', { class: 'cv-dock' }, mascot, h('div', { class: 'cv-bubble' }, sayText, sayActs, askBar('让小河豚帮你筛、搭组合、补调研…')));
+  const dock = h('div', { class: 'cv-dock' }, mascot, h('div', { class: 'cv-bubble' }, sayText, sayActs, askBar('让 Agent 帮你筛、搭组合、补调研…')));
   const side = h('aside', { class: 'sheet-side cv-side', 'aria-label': '详情', hidden: true });
   const pins = h('div', { class: 'cv-pins', 'aria-hidden': 'true' });       // 往右拖远了，品种名钉在左边
   view = h('div', { class: 'cv-view', tabindex: '0' }, world);
@@ -450,7 +450,7 @@ export function createCanvas(root) {
   return () => {
     const data = sheet.data;
     setMood(mascot, data && cv.heritage ? dockSay(data).mood : 'think');
-    if (!data || !cv.heritage) { sayText.textContent = '小河豚正在把选品表摊开…'; return; }
+    if (!data || !cv.heritage) { sayText.textContent = 'Agent 正在把选品表摊开…'; return; }
     const key = `${sheet.stamp}|${cv.heritage.length}`;
     if (built !== key) {
       built = key;

@@ -17,7 +17,7 @@ const INLINE = new RegExp([
 
 const unescape = (text) => text.replace(/\\([\\`*_{}[\]()#+\-.!|~>])/g, '$1');
 
-/** 小河豚导出的 Excel：站内的下载链接，显示成按钮。只认这一个地址，别的站内链接不放。 */
+/** Agent 导出的 Excel：站内的下载链接，显示成按钮。只认这一个地址，别的站内链接不放。 */
 const EXPORT = /^\/api\/products\/export\?[\w%=&,.+\-]*$/;
 const BOARD = /^#board\/[\w-]+$/;     // 这次调研的无限画布
 

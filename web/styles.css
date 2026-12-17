@@ -1,6 +1,6 @@
-/* 选品研究台
+/* 时令选品 Agent
    视觉：Google Material 3 的路子——大圆角、色调分层的面、柔和的投影、带一点回弹的动效。主色是 Google 蓝，
-   永联的朱红只留在品牌标记上。AI 的形象是小河豚（js/fugu.js）。
+   永联的朱红只留在品牌标记上。AI 的头像是永联山水标（js/avatar.js）。
    时间轴的颜色只表示「在做什么」：绿=搜索，橙=读网页，墨=其他工具，红空心=失败。
    --search 和 --fetch 在 --span 底色上按色盲模拟校验过，要改请重新校验。 */
 
@@ -966,7 +966,7 @@ body { font-size: 14px; letter-spacing: .01em; }
 .brand .logo-on-dark, :root[data-theme="dark"] .brand .logo-on-light { display: none; }
 :root[data-theme="dark"] .brand .logo-on-dark { display: block; }
 .brand-name { border-left: 1px solid var(--line-strong); font-weight: 600; font-size: 18px; letter-spacing: 0; }
-.brand .fugu { margin-left: -4px; }
+.brand .agent-av { margin-left: -4px; }
 .top-title { color: var(--ink-2); font-size: 16px; }
 .top-title:not(:empty)::before { color: var(--line-strong); }
 .top-title .rename { border: 0; border-radius: var(--r-s); background: var(--sunken); color: var(--ink); box-shadow: inset 0 -2px 0 var(--primary); }
@@ -1072,37 +1072,25 @@ body { font-size: 14px; letter-spacing: .01em; }
 .ripple { position: absolute; z-index: -1; border-radius: 50%; background: currentcolor; opacity: .16; transform: scale(0); pointer-events: none; animation: ripple .55s var(--ease) forwards; }
 @keyframes ripple { to { transform: scale(1); opacity: 0; } }
 
-/* ---------- 小河豚 ---------- */
-.fugu { display: inline-block; flex: none; width: var(--fg); height: calc(var(--fg) * .791); line-height: 0; }
-.fugu.full { height: calc(var(--fg) * 1.076); }
-.fugu svg { width: 100%; height: 100%; overflow: visible; }
-.fugu .fg-legs { display: none; }
-.fugu.full .fg-legs { display: inline; }
-.fugu .fg-shadow { fill: rgb(0 0 0 / 10%); transform-box: fill-box; transform-origin: center; animation: fg-shadow 3.2s ease-in-out infinite; }
-.fugu .fg-swim { transform-origin: 178px 160px; animation: fg-float 3.2s ease-in-out infinite; }
-.fugu .fg-fin { transform-box: fill-box; animation: fg-fin 1.1s ease-in-out infinite alternate; }
-.fugu .fg-fin.l { transform-origin: right center; }
-.fugu .fg-fin.r { transform-origin: left center; animation-name: fg-fin-r; }
-.fugu .fg-eyes { transform-box: fill-box; transform-origin: center; animation: fg-blink 4.6s infinite; }
-.fugu .fg-spikes { transform-origin: 178px 146px; transition: transform .5s var(--spring); }
-.fugu .fg-head { transform-origin: 178px 146px; transition: transform .5s var(--spring); }
-.fugu .fg-bubbles { opacity: 0; }
-.fugu[data-state="think"] .fg-bubbles, .fugu[data-state="busy"] .fg-bubbles { opacity: 1; }
-.fugu[data-state="think"] .fg-bubbles circle, .fugu[data-state="busy"] .fg-bubbles circle { animation: fg-bubble 1.8s ease-in infinite; }
-.fugu .fg-bubbles circle:nth-child(2) { animation-delay: .4s !important; }
-.fugu .fg-bubbles circle:nth-child(3) { animation-delay: .8s !important; }
-.fugu[data-state="busy"] .fg-spikes { transform: scale(1.08) translateY(-6px); }
-.fugu[data-state="busy"] .fg-swim { animation: fg-puff 1.1s var(--ease) infinite; }
-.fugu[data-state="busy"] .fg-fin { animation-duration: .35s; }
-.fugu[data-state="happy"] .fg-swim { animation: fg-hop .9s var(--spring) 1, fg-float 3.2s ease-in-out .9s infinite; }
-@keyframes fg-float { 50% { transform: translateY(-8px) rotate(-2deg); } }
-@keyframes fg-shadow { 50% { transform: scaleX(.84); opacity: .7; } }
-@keyframes fg-fin { to { transform: rotate(-14deg) scaleX(.88); } }
-@keyframes fg-fin-r { to { transform: rotate(14deg) scaleX(.88); } }
-@keyframes fg-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.15); } }
-@keyframes fg-bubble { 0% { transform: translateY(14px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-30px); opacity: 0; } }
-@keyframes fg-puff { 50% { transform: scale(1.05) rotate(3deg); } }
-@keyframes fg-hop { 0% { transform: translateY(0) scale(1); } 35% { transform: translateY(-26px) scale(1.05, .95); } 70% { transform: translateY(4px) scale(.97, 1.03); } 100% { transform: none; } }
+/* ---------- Agent 头像：永联山水标 ---------- */
+.agent-av { display: inline-block; flex: none; width: var(--av); height: var(--av); line-height: 0; }
+.agent-av svg { width: 100%; height: 100%; overflow: visible; }
+.agent-av { border-radius: 50%; box-shadow: 0 1px 3px rgb(0 0 0 / 14%); }
+.agent-av .av-bg { fill: #fff; stroke: #D5E3DE; stroke-width: 2.5; }
+.agent-av .av-hill { fill: #2C7A66; }
+.agent-av .av-water { fill: #3A93D1; }
+.agent-av .av-mark { transform-origin: 50px 52px; transform: translateY(-3px) scale(1.12); }
+.agent-av .av-ring { fill: none; stroke: #3A93D1; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 70 226; opacity: 0; transform-origin: 50px 50px; }
+.agent-av[data-state="think"] .av-ring, .agent-av[data-state="busy"] .av-ring { opacity: 1; animation: av-spin 1.4s linear infinite; }
+.agent-av[data-state="busy"] .av-water { animation: av-wave 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: left bottom; }
+.agent-av[data-state="happy"] .av-mark { animation: av-hop .9s var(--spring) 1; }
+@keyframes av-spin { to { transform: rotate(360deg); } }
+@keyframes av-wave { 50% { transform: scaleY(1.12); } }
+@keyframes av-hop { 35% { transform: translateY(-11px) scale(1.12); } 70% { transform: translateY(-1px) scale(1.12); } 100% { transform: translateY(-3px) scale(1.12); } }
+/* 对话里 Agent 的回复：左边一个小头像 */
+.say-row { display: flex; align-items: flex-start; gap: 10px; }
+.say-row > .agent-av { margin-top: 2px; }
+.say-row > .say { flex: 1; min-width: 0; }
 
 /* ---------- 调研画布 ---------- */
 .app[data-view="canvas"] :is(.stage, .inspector, .pane-switch, .sheet), .app:not([data-view="canvas"]) .canvas { display: none; }
@@ -1454,7 +1442,7 @@ body { font-size: 14px; letter-spacing: .01em; }
 .gv-months button { display: grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; text-align: center; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .gv-months button.now::after { bottom: 2px; }
 
-/* 画布只负责看：问话框把筛选、搭组合、补调研交给小河豚 */
+/* 画布只负责看：问话框把筛选、搭组合、补调研交给 Agent */
 .cv-ask { display: flex; align-items: center; gap: 4px; margin-top: 8px; padding: 4px 4px 4px 14px; border-radius: 999px; background: var(--sunken); }
 .cv-bubble > .cv-ask:first-child, .cv-say[hidden] + .cv-say-acts:empty + .cv-ask { margin-top: 0; }
 .cv-ask input { flex: 1; min-width: 0; height: 32px; border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--ink); outline: none; }
@@ -1468,10 +1456,10 @@ body { font-size: 14px; letter-spacing: .01em; }
 .gv-legend[hidden] { display: none; }
 .gv-legend { top: 132px; bottom: auto; }
 
-/* 小河豚回复里的「下载 Excel」 */
+/* Agent 回复里的「下载 Excel」 */
 .talk-export { margin: 2px 0; vertical-align: middle; }
 
-/* ---------- 无限画布（一次调研一张，小河豚用 draw_board 画） ---------- */
+/* ---------- 无限画布（一次调研一张，Agent 用 draw_board 画） ---------- */
 .app[data-view="board"] :is(.stage, .inspector, .pane-switch, .sheet, .canvas, .graph), .app:not([data-view="board"]) .board { display: none; }
 .board { grid-row: stage; grid-column: stage-start / inspector-end; position: relative; min-width: 0; min-height: 0; margin: 0 16px 16px 0; border-radius: var(--r-xl);
   background: var(--surface); box-shadow: var(--e1); overflow: hidden; }

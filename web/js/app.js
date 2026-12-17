@@ -13,7 +13,7 @@ import { loadPatrol } from './patrol.js';
 import { createCanvas, loadCanvas } from './canvas.js';
 import { createGraph, loadGraph } from './graph.js';
 import { bd, createBoard, loadBoard } from './board.js';
-import { fugu } from './fugu.js';
+import { agentAvatar } from './avatar.js';
 
 const wide = window.matchMedia('(min-width: 1240px)');   // 和 styles.css 里的断点一致
 
@@ -69,7 +69,7 @@ Object.assign(actions, {
   go: (id) => go(id),
   /** 从选品表发起一次调研：开一个新会话，把问题填进输入框，人看过再发。 */
   askAgent(text) { go(null); nextFrame(() => actions.fillPrompt(text)); },
-  /** 画布上直接问小河豚：开新会话并马上发出去。 */
+  /** 画布上直接问 Agent：开新会话并马上发出去。 */
   askNow(text) { go(null); nextFrame(() => { actions.fillPrompt(text); submit(); }); },
 });
 
@@ -196,7 +196,7 @@ const OPTS = ['main_model', 'sub_model', 'effort', 'tikhub_calls', 'max_steps', 
 const dialog = $('settings-dialog');
 const sd = { provider: 'deepseek', busy: false, msg: {} };
 $('sd-close').append(icon('cross', 18));
-$('sd-fugu').append(fugu(64, 'happy', '小河豚'));
+$('sd-fugu').append(agentAvatar(64, 'happy', '时令选品 Agent'));
 
 /** 打开时按服务端现在用的值把表填好；没保存就关掉，下次重新填。 */
 function fillSettings() {
@@ -404,7 +404,7 @@ function drawActions() {
   if (box._key === key) return;
   box._key = key;
   box.replaceChildren(...(boardOf ? [
-    h('button', { class: 'top-act board-act', type: 'button', title: '打开这次调研的无限画布：让小河豚「画到画布上」，可以拖动、导出图片', onclick: () => go(`board/${boardOf}`) },
+    h('button', { class: 'top-act board-act', type: 'button', title: '打开这次调研的无限画布：让 Agent「画到画布上」，可以拖动、导出图片', onclick: () => go(`board/${boardOf}`) },
       icon('canvas', 15), h('span', null, '无限画布')),
   ] : []), ...(can ? [
     h('button', { class: 'top-act', type: 'button', title: '改名', onclick: () => { ui.renaming = true; invalidate(); } },
@@ -421,7 +421,7 @@ function drawTop() {
   const title = onTable ? ({ canvas: '时间画布', graph: '选品星图', board: '无限画布' }[ui.view] || '选品表') : cur.summary && cur.summary.renamed ? cur.summary.title : asked;
   drawTitle(title);
   drawActions();
-  document.title = title && (onTable || cur.id) ? `${title}｜选品研究台` : '选品研究台';
+  document.title = title && (onTable || cur.id) ? `${title}｜时令选品 Agent` : '时令选品 Agent';
   app.dataset.view = ui.view;
   let status = null;
   if (onTable) status = null;
@@ -637,9 +637,9 @@ $('gate').addEventListener('submit', async (e) => {
   }
 });
 
-// ---------- 小河豚和水波纹 ----------
+// ---------- Agent 和水波纹 ----------
 
-const mascot = fugu(40, 'idle', '小河豚');
+const mascot = agentAvatar(40, 'idle', '时令选品 Agent');
 document.querySelector('.brand').prepend(mascot);
 function drawMascot() {
   const busy = ui.view === 'talk' && isRunning();

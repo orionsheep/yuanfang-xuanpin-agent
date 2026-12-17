@@ -138,7 +138,7 @@ def check_local(s: Settings) -> list[Check]:
 
 async def main() -> int:
     s = load_settings()
-    print(f"选品研究台 · 演示前检查（模型 {s.main_model}，端点 {s.api_base_url}）\n")
+    print(f"时令选品 Agent · 演示前检查（模型 {s.main_model}，端点 {s.api_base_url}）\n")
     checks = await asyncio.gather(check_model(s), *(check_site(*site) for site in SITES))
     checks = [*checks, check_table(s), check_port(), *check_local(s)]
     for c in checks:

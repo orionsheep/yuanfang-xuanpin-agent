@@ -1,4 +1,4 @@
-"""无限画布：每个调研会话一张，小河豚用 draw_board 往上建节点和连线，页面上可以拖动、导出。
+"""无限画布：每个调研会话一张，Agent 用 draw_board 往上建节点和连线，页面上可以拖动、导出。
 
 存在 output/boards/<会话编号>.json：
 {"title": 标题, "updated": 时间, "nodes": [{id, text, note, parent, color, rid?, x?, y?}], "links": [{from, to, text}]}
@@ -108,7 +108,7 @@ class Boards:
             path.replace(trash / f"board-{sid}.json")
 
     def apply(self, sid: str, args: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-        """小河豚画画布。rows 是 products 挑出来的选品表行（由调用方查好）。返回改了什么，给模型看。"""
+        """Agent 画画布。rows 是 products 挑出来的选品表行（由调用方查好）。返回改了什么，给模型看。"""
         board = empty() if args.get("mode") == "replace" else self.get(sid)
         if args.get("title"):
             board["title"] = _clean(args["title"], 40)

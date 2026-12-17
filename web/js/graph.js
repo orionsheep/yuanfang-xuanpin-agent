@@ -6,7 +6,7 @@
 // 两种摆法：星图（放射，一圈一级）和导图（往右展开，像思维导图）。点一个节点展开 / 收起下一级，右边出详情。
 
 import { h, icon } from './dom.js';
-import { fugu } from './fugu.js';
+import { agentAvatar } from './avatar.js';
 import { askBar, axisFor, cv, loadCanvas, supplierDetail } from './canvas.js';
 import { detail } from './row.js';
 import { review, sheet } from './table.js';
@@ -153,10 +153,10 @@ export function createGraph(root) {
   const months = h('div', { class: 'gv-months', role: 'group', 'aria-label': '看哪个月有货' });
   const legend = h('div', { class: 'gv-legend' });
   const zoomTxt = h('span', null, '100%');
-  const mascot = fugu(52, 'idle', '小河豚');
+  const mascot = agentAvatar(52, 'idle', '时令选品 Agent');
   const say = h('p', null, '');
   const sayActs = h('div', { class: 'cv-acts' });
-  const dock = h('div', { class: 'cv-dock gv-dock' }, mascot, h('div', { class: 'cv-bubble' }, say, sayActs, askBar('让小河豚帮你筛、补调研…')));
+  const dock = h('div', { class: 'cv-dock gv-dock' }, mascot, h('div', { class: 'cv-bubble' }, say, sayActs, askBar('让 Agent 帮你筛、补调研…')));
   const legendBtn = h('button', { type: 'button', class: 'gv-legend-btn', 'aria-expanded': 'false', onclick: () => {
     const on = legend.hidden; legend.hidden = !on; legendBtn.setAttribute('aria-expanded', String(on));
   } }, '怎么看');
@@ -575,7 +575,7 @@ export function createGraph(root) {
     if (n.kind === 'supset') return [`${n.children.length} 家`];
     const on = n.rows.filter((r) => inMonth(r, m)).length;
     const good = n.rows.filter((r) => r.score >= 5).length;
-    if (!n.rows.length) return ['还没有单品进选品表', n.sups.length ? `有 ${n.sups.length} 家非遗供应商可以先查` : '点一下让小河豚去查'];
+    if (!n.rows.length) return ['还没有单品进选品表', n.sups.length ? `有 ${n.sups.length} 家非遗供应商可以先查` : '点一下让 Agent 去查'];
     return [`${n.rows.length} 个单品产区 · ${m} 月有货 ${on} 个`, `满足 5 条以上 ${good} 个${weak(n) ? '，背书不够' : ''}`, n.children.length && !gv.open.has(n.id) ? '点一下展开下一级' : ''].filter(Boolean);
   }
 
@@ -623,7 +623,7 @@ export function createGraph(root) {
             h('span', null, h('strong', null, s.supplier), h('small', null, `${s.region} · ${s.product}`))))))),
       n.kind !== 'root' && n.kind !== 'supset' && h('section', { class: 'dt gv-ask' },
         h('p', null, !rows.length ? '这一类还没调研。' : gaps.length ? `补上 ${gaps.slice(0, 3).join('、')} 月的空档？` : good.length < rows.length / 2 ? '一半以上的背书还不够。' : '想再找找别的产区？'),
-        h('button', { type: 'button', class: 'cv-pill', onclick: () => actions.askAgent(askFor(n, gaps, rows)) }, !rows.length ? `让小河豚调研「${n.label}」` : gaps.length ? '让小河豚找空档月份的产区' : `让小河豚补全「${n.label}」`)),
+        h('button', { type: 'button', class: 'cv-pill', onclick: () => actions.askAgent(askFor(n, gaps, rows)) }, !rows.length ? `让 Agent 调研「${n.label}」` : gaps.length ? '让 Agent 找空档月份的产区' : `让 Agent 补全「${n.label}」`)),
     ];
   }
   function askFor(n, gaps, rows) {

@@ -1,6 +1,6 @@
 // 和主 agent 的对话：提问、思考、派发、交回报告、填表、最终回答，以及正在生成的草稿。
 
-import { fugu } from './fugu.js';
+import { agentAvatar } from './avatar.js';
 import { scoreTile } from './card.js';
 import { h, icon, reconcile } from './dom.js';
 import { compact, duration, sizeLabel, splitVariety } from './format.js';
@@ -12,6 +12,9 @@ import { agentStatus, cur, isRunning, nowTs, turnStatus } from './session.js';
 import { avatar, skillArt } from './sprites.js';
 import { mainActivity, stallNote } from './store.js';
 import { actions, invalidate, toggleOpen, ui } from './ui.js';
+
+/** Agent 的一段回复：左边小头像，右边气泡。 */
+const sayRow = (body, state = 'idle') => h('div', { class: 'say-row' }, agentAvatar(30, state, '时令选品 Agent'), h('div', { class: 'say' }, body));
 
 const busyDots = () => h('span', { class: 'busy', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
 
@@ -28,7 +31,7 @@ const RENDER = {
   user: (item) => h('div', { class: 'you' }, item.text, item.files && item.files.length > 0
     && h('div', { class: 'you-files' }, item.files.map((f) => h('span', { class: 'chip' }, icon('fetch', 13), h('span', null, f.name), h('small', null, sizeLabel(f.bytes || 0)))))),
   thinking: (item) => fold(item.id, `思考过程，${compact(item.text.length)} 字`, item.text),
-  text: (item) => h('div', { class: 'say' }, markdown(item.text)),
+  text: (item) => sayRow(markdown(item.text)),
   skill: (item) => h('div', { class: 'act' }, icon('skill'), h('span', null, '按剧本 ', h('b', null, item.label), ' 开展工作')),
 
   dispatch: (item) => h('div', { class: 'crew' },
@@ -90,7 +93,7 @@ const RENDER = {
     const { status } = item;
     const took = turn.endTs - turn.ts;
     const facts = [status === 'success' ? `用时 ${duration(took)}` : `${turnLabel(status)}，用时 ${duration(took)}`];
-    if (turn.usage) facts.push(`${turn.usage.main_only ? '小河豚' : '全部'}用量 ${compact(turn.usage.input + turn.usage.output)} token`);
+    if (turn.usage) facts.push(`${turn.usage.main_only ? 'Agent' : '全部'}用量 ${compact(turn.usage.input + turn.usage.output)} token`);
     return h('div', null,
       item.error && h('div', { class: 'act bad' }, icon('warn'), h('span', null, item.error)),
       h('div', { class: 'turn-end' }, facts.join('，')));
@@ -127,8 +130,8 @@ function draftRows() {
       render: (prev) => {
         const body = markdown(draft.text);
         (body.lastElementChild || body).classList.add('caret');
-        if (!prev) return h('div', { class: 'say' }, body);
-        prev.replaceChildren(body);
+        if (!prev) return sayRow(body, 'think');
+        prev.querySelector('.say').replaceChildren(body);
         return prev;
       },
     });
@@ -147,9 +150,9 @@ function hello() {
   const skills = ui.meta ? ui.meta.skills : [];
   return h('div', { class: 'hello' },
     h('div', { class: 'hero' },
-      h('div', { class: 'hello-fugu' }, fugu(104, 'happy', '小河豚', true)),
+      h('div', { class: 'hello-fugu' }, agentAvatar(104, 'happy', '时令选品 Agent')),
       h('h2', null, '今天想找', h('em', null, '哪个单品？')),
-      h('p', { class: 'hero-sub' }, '说一个单品或时令，小河豚带研究员同时去查，查到的一行行填进选品表，由你核对。'),
+      h('p', { class: 'hero-sub' }, '说一个单品或时令，Agent 带研究员同时去查，查到的一行行填进选品表，由你核对。'),
       h('div', { class: 'composer-slot' }),
       skills.length > 0 && h('div', { class: 'plays' }, skills.map((s) => h('button', { class: 'play-chip', type: 'button', title: `试试：${s.example}`, onclick: () => actions.fillPrompt(s.example) },
         skillArt(s.name), h('span', null, s.label))))),

@@ -504,7 +504,7 @@ def main() -> None:
     shown = "127.0.0.1" if HOST in ("0.0.0.0", "::") else HOST
     if first_rows(load_settings().output_dir):
         print("选品表里放进了示例：agent 查过的几个单品，都标着「待核对」。")
-    print(f"选品研究台：http://{shown}:{PORT}" + ("（需要访问口令）" if app.access.key else ""))
+    print(f"时令选品 Agent：http://{shown}:{PORT}" + ("（需要访问口令）" if app.access.key else ""))
     uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
 
 
