@@ -1,0 +1,924 @@
+{
+ "na7b042f111": {
+  "row": {
+   "category": "蔬菜",
+   "group": "叶菜",
+   "variety": "菜心",
+   "name": "连州菜心",
+   "origin": "广东清远连州",
+   "season": {
+    "text": "10月下旬–次年3月（主销12–2月）",
+    "start": "10-21",
+    "end": "03-31",
+    "peak": [
+     "12-01",
+     "02-28"
+    ],
+    "all_year": false,
+    "stored": false,
+    "forced": false
+   },
+   "taste": {
+    "style": "清甜，霜打后更甜",
+    "texture": "脆嫩少渣，可生吃",
+    "sugar": "2.21%（全国名特优新登记品质指标）"
+   },
+   "points": "粤北传统冬种蔬菜，利用冬闲田露地种植，45–60天成熟；昼夜温差大、霜打后积累糖分。2025年获国家地标，种植面积超15万亩。",
+   "risk": "鲜菜不耐放；集中上市易压价。网传糖度是普通菜心7.51倍为推广说法，无实测依据",
+   "relay": "",
+   "notes": [],
+   "imported": false,
+   "source": "agent 查的",
+   "sources": [
+    "http://www.gd.chinanews.com.cn/2026/2026-12-02/450915.shtml",
+    "https://epaper.nfncb.cn/article/1d426obc4.html",
+    "https://static.nfnews.com/content/202312/22/c8432666.html"
+   ]
+  },
+  "evidence": {
+   "geo": [
+    {
+     "status": "yes",
+     "name": "连州菜心",
+     "holder": "连州市农业农村科技推广服务中心（连州市农业科学研究所）",
+     "note": "国家知识产权局公告第632号；获准企业17家",
+     "url": "https://www.cnipa.gov.cn/art/2025/6/27/art_1400_200560.html",
+     "year": 2025,
+     "by": "agent"
+    }
+   ],
+   "panda": [
+    {
+     "status": "yes",
+     "name": "粤小芊连州菜心（丰裕4号）",
+     "holder": "连州市粤小芊生态农业发展有限公司",
+     "note": "一星；另有东青牌、连正、巾峰山3家入围",
+     "url": "http://www.pandaguide.com.cn/pandaguide/xmbd/history/ndbd2026/2026/4/I1491855422682824737.html",
+     "year": 2026,
+     "by": "agent"
+    }
+   ],
+   "heritage": [
+    {
+     "status": "none",
+     "by": "agent"
+    }
+   ],
+   "award": [
+    {
+     "status": "yes",
+     "name": "全国名特优新农产品",
+     "holder": "连州市农业农村局",
+     "note": "有效期至2027-05-19；企业层面连正等4家获绿色食品认证",
+     "url": "http://www.aqsc.org/tzgg/202005/t20200513_352195.htm",
+     "year": 2020,
+     "by": "agent"
+    }
+   ],
+   "channel": [
+    {
+     "status": "yes",
+     "name": "盒马日日鲜",
+     "holder": "连州菜心产区",
+     "note": "上架后登盒马蔬菜飙升榜第1；朴朴、钱大妈、Ole为协会会长口述，算线索",
+     "url": "https://static.nfnews.com/content/202312/10/c8389141.html",
+     "year": 2023,
+     "by": "agent"
+    }
+   ],
+   "supplier": [
+    {
+     "status": "yes",
+     "name": "连州市连正农业发展有限公司",
+     "holder": "连州市连正农业发展有限公司",
+     "note": "省重点农业龙头企业，3880亩基地；另有连泰农业、粤小芊、新绿圆合作社、返乡人合作社",
+     "url": "http://www.lianzhou.gov.cn/zsfw/nycy/content/post_2165904.html",
+     "by": "agent"
+    }
+   ],
+   "taste": [
+    {
+     "status": "hint",
+     "note": "媒体描述清甜脆嫩少渣、霜打更甜，暂无江浙沪消费端评价",
+     "by": "agent"
+    }
+   ]
+  },
+  "time": "2026-12-17T13:40:57",
+  "trace": "sample-caixin",
+  "confirmed": false
+ },
+ "n06e6a15747": {
+  "row": {
+   "category": "蔬菜",
+   "group": "叶菜",
+   "variety": "菜心",
+   "name": "增城迟菜心",
+   "origin": "广东广州增城",
+   "season": {
+    "text": "11月–次年2月（12月–次年1月最佳）",
+    "start": "11-01",
+    "end": "02-28",
+    "peak": null,
+    "all_year": false,
+    "stored": false,
+    "forced": false
+   },
+   "taste": {
+    "style": "清甜甘滑，越冷越甜",
+    "texture": "脆嫩少渣",
+    "sugar": "5.2%（2003年送检）；地标标准总糖≥1.1%"
+   },
+   "points": "核心在小楼镇腊圃等20村，120天迟熟种，8月中下旬育苗，冬至前后最佳。相传起于元末明初，清代《增城县志》已有记载。",
+   "risk": "早熟种冒充迟熟、假冒标识；常温仅存1–2天。小楼镇500亩智能温室为防霜辅助，主体仍露天",
+   "relay": "",
+   "notes": [],
+   "imported": false,
+   "source": "agent 查的",
+   "sources": [
+    "https://www.gz.gov.cn/zt/lhxsdxczx/gzsn/tpxw/content/post_9340006.html",
+    "https://www.nfncb.cn/a52134/52134.html",
+    "https://static.nfnews.com/content/202512/24/c12023365.html"
+   ]
+  },
+  "evidence": {
+   "geo": [
+    {
+     "status": "yes",
+     "name": "增城迟菜心",
+     "note": "公告第615号；获准企业广州绿聚来农业发展有限公司、广州市正旭农业科技有限公司",
+     "url": "https://www.cnipa.gov.cn/art/2025/2/10/art_1401_197505.html",
+     "year": 2025,
+     "by": "agent"
+    }
+   ],
+   "panda": [
+    {
+     "status": "none",
+     "by": "agent"
+    }
+   ],
+   "heritage": [
+    {
+     "status": "hint",
+     "name": "增城迟菜心民俗（区级非遗）",
+     "note": "区级非遗，非省级；正旭现代农业孵化园为增城区第一批非遗工坊",
+     "url": "https://static.nfnews.com/content/202601/02/c12047247.html",
+     "year": 2026,
+     "by": "agent"
+    }
+   ],
+   "award": [
+    {
+     "status": "yes",
+     "name": "全国名特优新农产品",
+     "holder": "广州市增城区农业农村局",
+     "note": "2019年入选中国农业品牌目录；绿聚来迟菜心2018年获绿色食品",
+     "url": "http://www.zc.gov.cn/gzzcnync/gkmlpt/content/10/10051/post_10051243.html",
+     "year": 2020,
+     "by": "agent"
+    }
+   ],
+   "channel": [
+    {
+     "status": "yes",
+     "name": "钓鱼台国宾馆国宴菜单",
+     "holder": "增城迟菜心产区",
+     "note": "2017年上广州《财富》全球论坛餐桌；2018年列首批盒马合作基地",
+     "url": "http://sthjj.gz.gov.cn/mlzg/sfyb/mlxb/content/mpost_10049123.html",
+     "year": 2012,
+     "by": "agent"
+    }
+   ],
+   "supplier": [
+    {
+     "status": "yes",
+     "name": "广州绿聚来农业发展有限公司",
+     "holder": "广州绿聚来农业发展有限公司",
+     "note": "省重点农业龙头、绿色食品、2019年供港澳备案；另有正旭农业科技（地标获准企业）",
+     "url": "http://nyncj.gz.gov.cn/zw/zxyw/sn/xczx/content/post_8746910.html",
+     "by": "agent"
+    }
+   ],
+   "taste": [
+    {
+     "status": "hint",
+     "note": "媒体描述清甜甘滑、霜打更甜，暂无江浙沪消费端评价",
+     "by": "agent"
+    }
+   ]
+  },
+  "time": "2026-12-17T13:40:57",
+  "trace": "sample-caixin",
+  "confirmed": false
+ },
+ "ndde90814af": {
+  "row": {
+   "category": "蔬菜",
+   "group": "叶菜",
+   "variety": "菜心",
+   "name": "福田菜心",
+   "origin": "广东惠州博罗",
+   "season": {
+    "text": "11月–次年2月",
+    "start": "11-01",
+    "end": "02-28",
+    "peak": null,
+    "all_year": false,
+    "stored": false,
+    "forced": false
+   },
+   "taste": {
+    "style": "清甜，经霜更佳",
+    "texture": "爽脆无渣"
+   },
+   "points": "主产福田镇坳岭、围岭、石巷等村，露天冬种一年一茬，9月中下旬播种品质最好；水土弱碱性富锌。2002年种子搭神舟四号育出福航一号。",
+   "risk": "鲜菜保质期仅3–5天，采收集中易滞销；深加工刚起步",
+   "relay": "",
+   "notes": [],
+   "imported": false,
+   "source": "agent 查的",
+   "sources": [
+    "https://static.nfnews.com/content/202611/18/c13000288.html",
+    "https://static.nfapp.southcn.com/content/202312/22/c8431705.html"
+   ]
+  },
+  "evidence": {
+   "geo": [
+    {
+     "status": "yes",
+     "name": "福田菜心",
+     "holder": "博罗县福田镇农业农村办公室",
+     "note": "公告第632号",
+     "url": "https://www.cnipa.gov.cn/art/2025/6/27/art_1400_200560.html",
+     "year": 2025,
+     "by": "agent"
+    }
+   ],
+   "panda": [
+    {
+     "status": "none",
+     "by": "agent"
+    }
+   ],
+   "heritage": [
+    {
+     "status": "none",
+     "by": "agent"
+    }
+   ],
+   "award": [
+    {
+     "status": "yes",
+     "name": "蔬菜绿色食品认证",
+     "holder": "博罗县绿都生态农业专业合作社",
+     "note": "另有2020年全国名特优新农产品（博罗县农业农村局）",
+     "url": "https://epaper.nfncb.cn/nfnc/content/20220430/Articel07001MT.htm",
+     "year": 2018,
+     "by": "agent"
+    }
+   ],
+   "channel": [
+    {
+     "status": "none",
+     "by": "agent"
+    }
+   ],
+   "supplier": [
+    {
+     "status": "yes",
+     "name": "惠州罗浮印象生态农业有限公司",
+     "holder": "惠州罗浮印象生态农业有限公司",
+     "note": "地标获准企业，另有两家：福田镇周屋村菜心专业合作社、惠州彩耘农业科技",
+     "url": "https://www.cnipa.gov.cn/art/2025/6/27/art_1400_200560.html",
+     "by": "agent"
+    }
+   ],
+   "taste": [
+    {
+     "status": "hint",
+     "note": "农业农村部报道鲜嫩清甜、爽脆无渣，暂无江浙沪消费端评价",
+     "by": "agent"
+    }
+   ]
+  },
+  "time": "2026-12-17T13:40:57",
+  "trace": "sample-caixin",
+  "confirmed": false
+ },
+ "n7108a76018": {
+  "row": {
+   "category": "蔬菜",
+   "group": "叶菜",
+   "variety": "菜心",
+   "name": "宁夏菜心",
+   "origin": "宁夏（青铜峡、贺兰、灵武）",
+   "season": {
+    "text": "4月下旬–11月（主销5–10月）",
+    "start": "04-21",
+    "end": "11-30",
+    "peak": [
+     "05-01",
+     "10-31"
+    ],
+    "all_year": false,
+    "stored": false,
+    "forced": false
+   },
+   "taste": {
+    "style": "清甜，霜打后糖分足",
+    "texture": "脆嫩"
+   },
+   "points": "海拔约1100米冷凉气候，全露天一年3–3.5茬，昼夜温差大；主供夏季南方高温空窗期，采后5–12小时预冷，28–38小时到粤港澳。",
+   "risk": "11月–次年3月断档，冬季市面“宁夏菜心”多为云南、贵州货；长途冷链后货架期短",
+   "relay": "连州菜心（10月下旬起）",
+   "notes": [],
+   "imported": false,
+   "source": "agent 查的",
+   "sources": [
+    "https://k.sina.cn/article_6824573189_196c6b905020028nkm.html",
+    "https://szb.gyxww.net/html/202605/12/content_35651.html",
+    "https://www.nfnews.com/content/0oXLx4Wpo9.html"
+   ]
+  },
+  "evidence": {
+   "geo": [
+    {
+     "status": "yes",
+     "name": "宁夏菜心",
+     "holder": "宁夏回族自治区园艺技术推广站",
+     "note": "公告第687号；获准企业42家",
+     "url": "https://www.cnipa.gov.cn/art/2026/8/12/art_1400_207705.html",
+     "year": 2026,
+     "by": "agent"
+    }
+   ],
+   "panda": [
+    {
+     "status": "none",
+     "by": "agent"
+    }
+   ],
+   "heritage": [
+    {
+     "status": "none",
+     "by": "agent"
+    }
+   ],
+   "award": [
+    {
+     "status": "yes",
+     "name": "国家有机认证",
+     "holder": "宁夏自然之星农业科技有限公司",
+     "note": "贺兰县立岗镇基地；另通过供港澳蔬菜种植基地备案",
+     "url": "http://nx.people.com.cn/BIG5/n2/2026/1114/c192482-41750911.html",
+     "year": 2026,
+     "by": "agent"
+    }
+   ],
+   "channel": [
+    {
+     "status": "yes",
+     "name": "山姆会员店、盒马鲜生、京东等高端商超",
+     "holder": "宁夏自然之星农业科技有限公司",
+     "note": "供1800余家商超，畅销北上广深及香港",
+     "url": "http://nx.people.com.cn/BIG5/n2/2026/1114/c192482-41750911.html",
+     "year": 2026,
+     "by": "agent"
+    }
+   ],
+   "supplier": [
+    {
+     "status": "yes",
+     "name": "宁夏自然之星农业科技有限公司",
+     "holder": "宁夏自然之星农业科技有限公司",
+     "note": "地标获准企业另有悦丰、欣丰、东珠等42家",
+     "url": "http://nx.people.com.cn/BIG5/n2/2026/1114/c192482-41750911.html",
+     "by": "agent"
+    }
+   ],
+   "taste": [
+    {
+     "status": "hint",
+     "note": "报道称脆嫩清甜，无公开糖度实测，暂无江浙沪评价",
+     "by": "agent"
+    }
+   ]
+  },
+  "time": "2026-12-17T13:40:57",
+  "trace": "sample-caixin",
+  "confirmed": false
+ },
+ "na7e5c3e022": {
+  "row": {
+   "category": "蔬菜",
+   "group": "叶菜",
+   "variety": "菜薹",
+   "name": "洪山菜薹",
+   "origin": "湖北武汉洪山",
+   "season": {
+    "text": "11月–次年3月（12月中旬后最佳）",
+    "start": "11-01",
+    "end": "03-31",
+    "peak": null,
+    "all_year": false,
+    "stored": false,
+    "forced": false
+   },
+   "taste": {
+    "style": "回味甘甜",
+    "texture": "脆嫩无渣，可生吃"
+   },
+   "points": "古称紫菘，唐代贡品、清代“金殿御菜”；核心原产地约80亩，灰潮土、背风向阳岗地，古法露地种植，霜打更甜。",
+   "risk": "核心田仅约80亩，外地货冒充多；-3℃以下冻空糠心，3月一过就老",
+   "relay": "",
+   "notes": [],
+   "imported": false,
+   "source": "agent 查的",
+   "sources": [
+    "http://nyt.hubei.gov.cn/bmdt/yw/szdt/202612/t20261215_6146970.shtml",
+    "https://nyncj.wuhan.gov.cn/xwzx_25/whsn/202210/t20221031_2078930.html"
+   ]
+  },
+  "evidence": {
+   "geo": [
+    {
+     "status": "yes",
+     "name": "洪山菜薹",
+     "holder": "洪山区人民政府",
+     "note": "公告第646号；获准企业7家",
+     "url": "https://www.cnipa.gov.cn/art/2025/10/9/art_1400_202244.html",
+     "year": 2025,
+     "by": "agent"
+    }
+   ],
+   "panda": [
+    {
+     "status": "yes",
+     "name": "塔影钟声洪山菜薹（大股子）",
+     "holder": "湖北菱湖尚品洪山菜苔农业发展有限公司",
+     "note": "三星",
+     "url": "http://www.pandaguide.com.cn/pandaguide/xmbd/history/ndbd2026/2026/4/I1491855422682824797.html",
+     "year": 2026,
+     "by": "agent"
+    }
+   ],
+   "heritage": [
+    {
+     "status": "hint",
+     "name": "洪山菜薹传说",
+     "note": "武汉市第五批市级非遗，民间文学类；种植技艺未列入",
+     "url": "https://news.hubeidaily.net/pc/c_3025523.html",
+     "year": 2015,
+     "by": "agent"
+    }
+   ],
+   "award": [
+    {
+     "status": "yes",
+     "name": "湖北省地理标志大赛银奖",
+     "holder": "洪山菜薹（区域品牌）",
+     "note": "湖北省首届；有机认证没查到",
+     "url": "https://sw.wuhan.gov.cn/xwdt/gzdt/202004/t20200423_1077426.shtml",
+     "year": 2019,
+     "by": "agent"
+    }
+   ],
+   "channel": [
+    {
+     "status": "yes",
+     "name": "盒马全国销售链",
+     "holder": "洪山菜薹产区",
+     "note": "线上约80%客户为北上广深高端餐饮（长江日报2026-02）",
+     "url": "https://sw.wuhan.gov.cn/xwdt/gzdt/202004/t20200423_1077426.shtml",
+     "year": 2020,
+     "by": "agent"
+    }
+   ],
+   "supplier": [
+    {
+     "status": "yes",
+     "name": "湖北菱湖尚品洪山菜苔农业发展有限公司",
+     "holder": "湖北菱湖尚品洪山菜苔农业发展有限公司",
+     "note": "“塔影钟声”品牌、熊猫三星、省重点龙头；另有正丰合作社、元飞、紫菘等授权企业",
+     "url": "https://nyncj.wuhan.gov.cn/xwzx_25/whsn/202604/t20260424_2756986.html",
+     "by": "agent"
+    }
+   ],
+   "taste": [
+    {
+     "status": "hint",
+     "note": "报道描述脆嫩无渣、回味甘甜，暂无江浙沪消费端评价",
+     "by": "agent"
+    }
+   ]
+  },
+  "time": "2026-12-17T13:40:57",
+  "trace": "sample-caixin",
+  "confirmed": false
+ },
+ "n1da7134220": {
+  "row": {
+   "category": "蔬菜",
+   "group": "叶菜",
+   "variety": "菜薹",
+   "name": "仪征紫菜薹",
+   "origin": "江苏扬州仪征",
+   "season": {
+    "text": "11月–次年3、4月（批量12月中下旬–次年1月）",
+    "start": "11-01",
+    "end": "03-31",
+    "peak": null,
+    "all_year": false,
+    "stored": false,
+    "forced": false
+   },
+   "taste": {
+    "style": "紫红清香",
+    "texture": "脆嫩",
+    "sugar": "0.38%（省农科院检测）"
+   },
+   "points": "主产十二圩、真州、新城、马集，约1万亩，江苏最大紫菜薹产区；千年种植史，“出了仪征就不紫”；省农科院检测可溶性糖0.38%、花色苷5.6mg/100g。",
+   "risk": "上市集中；地标2025年新获，品牌和渠道尚弱",
+   "relay": "",
+   "notes": [],
+   "imported": false,
+   "source": "agent 查的",
+   "sources": [
+    "http://www.yznews.cn/p/1843207.html",
+    "https://www.sinogi.cn/wap/index.php/product/gg/id/8336"
+   ]
+  },
+  "evidence": {
+   "geo": [
+    {
+     "status": "yes",
+     "name": "仪征紫菜薹",
+     "holder": "仪征市蔬菜行业协会",
+     "note": "公告第640号；获准企业8家",
+     "url": "https://www.cnipa.gov.cn/art/2025/8/13/art_1400_201426.html",
+     "year": 2025,
+     "by": "agent"
+    }
+   ],
+   "panda": [
+    {
+     "status": "none",
+     "by": "agent"
+    }
+   ],
+   "heritage": [
+    {
+     "status": "none",
+     "by": "agent"
+    }
+   ],
+   "award": [
+    {
+     "status": "none",
+     "by": "agent"
+    }
+   ],
+   "channel": [
+    {
+     "status": "none",
+     "by": "agent"
+    }
+   ],
+   "supplier": [
+    {
+     "status": "yes",
+     "name": "仪征市天硕现代农业发展有限公司",
+     "holder": "仪征市天硕现代农业发展有限公司",
+     "note": "地标获准企业8家，另含爱都果蔬种植园、安源蔬菜专业合作社、道田农业发展（扬州）",
+     "url": "https://www.cnipa.gov.cn/art/2025/8/13/art_1400_201426.html",
+     "by": "agent"
+    }
+   ],
+   "taste": [
+    {
+     "status": "hint",
+     "note": "省农科院检测可溶性糖0.38%高于参照值，口感描述较少",
+     "by": "agent"
+    }
+   ]
+  },
+  "time": "2026-12-17T13:40:57",
+  "trace": "sample-caixin",
+  "confirmed": false
+ },
+ "a10": {
+  "evidence": {
+   "heritage": [
+    {
+     "status": "none",
+     "note": "查过国家级、浙江省级、宁波市级、象山县级非遗名录，均无柑橘类项目；定塘镇是宁波市非遗特色小镇，但项目与柑橘无关",
+     "by": "agent"
+    }
+   ],
+   "award": [
+    {
+     "status": "yes",
+     "name": "绿色食品A级产品「甬红柑橘」",
+     "holder": "象山甬红果蔬有限公司",
+     "note": "2020年1月获中国绿色食品发展中心认定；报道称果园自2019年起持续认证，采购时索取现行绿标证书",
+     "url": "https://mxy.chinaxiaokang.com/wap/xianyu/ningboshi/xiangshanxian/yaowen/2020/0116/915677.html",
+     "year": 2020,
+     "by": "agent"
+    },
+    {
+     "status": "yes",
+     "name": "第二十一届中国绿色食品博览会金奖",
+     "holder": "象山甬红果蔬有限公司",
+     "url": "http://www.greenfood.agri.cn/dtyw/xtdt/202011/t20201110_7964476.htm",
+     "year": 2020,
+     "by": "agent"
+    },
+    {
+     "status": "yes",
+     "name": "第二十届中国绿色食品博览会参展产品金奖",
+     "holder": "象山石浦昌明家庭农场（「东味」红美人柑橘）",
+     "note": "官网只写象山红美人，企业主体依据浙江展团获奖名单摘要",
+     "url": "http://www.greenfood.org.cn/ztzl/lsspblh/desjzglsspblh/201912/t20191204_7988643.htm",
+     "year": 2019,
+     "by": "agent"
+    },
+    {
+     "status": "yes",
+     "name": "浙江省首批「品字标浙江农产」授权（红美人）",
+     "holder": "象山甬红果蔬有限公司",
+     "url": "http://www.xiangshan.gov.cn/art/2021/1/15/art_1229045037_58939986.html",
+     "year": 2020,
+     "by": "agent"
+    },
+    {
+     "status": "none",
+     "note": "未查到象山红美人企业的正式有机产品认证证书，只有社媒自称有机果园",
+     "by": "agent"
+    }
+   ],
+   "channel": [
+    {
+     "status": "yes",
+     "name": "盒马鲜生",
+     "holder": "象山红美人产区（合作社+农户供货，象山县供销联社与盒马签约）",
+     "note": "产区层面供货，未点名具体企业",
+     "url": "http://news.cnnb.com.cn/system/2021/11/17/030305461.shtml",
+     "year": 2021,
+     "by": "agent"
+    },
+    {
+     "status": "yes",
+     "name": "山姆会员店、盒马鲜生",
+     "holder": "象山鑫果农业有限公司",
+     "note": "2024年产季与鑫荣懋、山姆等签250万公斤订单；2025年央广网报道大旸、鑫果等持续为山姆、百果园供货",
+     "url": "http://dzb.cnxsg.cn/resfile/2024-12-24/02/jrxsb20241224002v01n.pdf",
+     "year": 2024,
+     "by": "agent"
+    },
+    {
+     "status": "yes",
+     "name": "百果园集团旗下海南王品、上海煜谦产销协议",
+     "holder": "象山甬红果蔬有限公司",
+     "note": "未查到甬红直接供盒马、山姆、Ole'的记录",
+     "url": "https://www.kepuchina.cn/article/articleinfo?business_type=100&classify=0&ar_id=164832",
+     "year": 2020,
+     "by": "agent"
+    }
+   ]
+  },
+  "time": "2026-12-17T14:00:20",
+  "trace": "sample-fruit-credentials",
+  "confirmed": false
+ },
+ "a46": {
+  "evidence": {
+   "heritage": [
+    {
+     "status": "none",
+     "note": "丹东市第八、九、十批市级非遗名录及省级、国家级检索均无草莓相关项目；东港草莓是国家地理标志产品，不是非遗",
+     "by": "agent"
+    }
+   ],
+   "award": [
+    {
+     "status": "yes",
+     "name": "2025年度「辽宁优品」AAA级草莓（红颜）",
+     "holder": "丹东玖玖农业有限公司（玖玖农场）",
+     "note": "辽宁省政府网专栏；企业为农业产业化省级重点龙头企业",
+     "url": "https://www.ln.gov.cn/web/qmzx/lnyp/ypjs/2026052911055210442/",
+     "year": 2025,
+     "by": "agent"
+    },
+    {
+     "status": "yes",
+     "name": "第十六届中国国际农产品交易会金奖",
+     "holder": "丹东市圣野浆果专业合作社（「圣野果源」）",
+     "note": "2015年入选首批全国百家合作社百个农产品品牌；多次全国草莓文化节精品草莓擂台赛金奖；已取得绿色食品认证和出口资质",
+     "url": "https://nync.ln.gov.cn/nync/index/lnsnyfzfwzx/zxdt/2023082415370615888/index.shtml",
+     "year": 2018,
+     "by": "agent"
+    },
+    {
+     "status": "hint",
+     "name": "有机产品认证",
+     "holder": "丹东玖玖农业有限公司",
+     "note": "仅百度百科写有机产品认证，未见认监委证书和编号，需向企业索证；2022年「玖玖农场」假冒丹东草莓事件涉事主体为东港市玖玖家庭农场，需确认是否同一体系",
+     "by": "agent"
+    }
+   ],
+   "channel": [
+    {
+     "status": "hint",
+     "name": "盒马、华润、佳农商超渠道",
+     "holder": "东港市甲午先生电子商务有限公司",
+     "note": "企业主自述的媒体报道，非渠道方确认",
+     "url": "https://m.ebrun.com/545971.html",
+     "year": 2024,
+     "by": "agent"
+    },
+    {
+     "status": "hint",
+     "name": "供香港市场、果多美十佳供应商",
+     "holder": "丹东市圣野浆果专业合作社",
+     "note": "供港近十年；果多美见辽宁省农业农村厅页面",
+     "url": "https://www.wenweipo.com/a/202604/25/AP69ebd680e4b0b49ad1b844c7.html",
+     "by": "agent"
+    },
+    {
+     "status": "hint",
+     "name": "盒马鲜生、山姆会员店在售东港草莓（产区级）",
+     "holder": "东港草莓产区（分选中心设山姆、盒马、百果园专属分级标准）",
+     "note": "未点名具体企业，不能指认供货商",
+     "url": "https://finance.yunnan.cn/system/2023/02/16/032469607.shtml",
+     "year": 2023,
+     "by": "agent"
+    }
+   ]
+  },
+  "time": "2026-12-17T14:00:20",
+  "trace": "sample-fruit-credentials",
+  "confirmed": false
+ },
+ "a15": {
+  "evidence": {
+   "heritage": [
+    {
+     "status": "none",
+     "note": "信丰、安远及赣州市级非遗名录未见脐橙种植技艺；崇义县「石灰橙种植与加工技艺」2025年11月入崇义县级非遗，属地崇义、级别县级，不算信丰安远",
+     "by": "agent"
+    }
+   ],
+   "award": [
+    {
+     "status": "yes",
+     "name": "有机产品认证（橙，证书1150P2501295）",
+     "holder": "信丰县正大农业发展有限公司",
+     "note": "赣州市农业农村局2025年绿色优质农产品认证拟奖补公示；同名单还有安远福鑫生态农业（3750P2500988）、安远装天窝合作社（12180P2400262）；赣州乐脐未在名单中",
+     "url": "https://ny.ganzhou.gov.cn/gsxxa/202512/827cb5b5d80d4882a2ad670e18eb25ee/files/aff5ad567f814dc280f6c6c494fa8c8b.pdf",
+     "year": 2025,
+     "by": "agent"
+    },
+    {
+     "status": "yes",
+     "name": "2025年赣南脐橙果品质量评比金奖",
+     "holder": "安远县仙人峰果业专业合作社",
+     "note": "第四届赣南脐橙国际博览会",
+     "url": "https://www.newskj.com/news/system/2025/11/22/030772622.shtml",
+     "year": 2025,
+     "by": "agent"
+    },
+    {
+     "status": "yes",
+     "name": "2024年赣南脐橙果品质量评比金奖",
+     "holder": "江西绿萌农业发展有限公司（信丰县大阿镇）",
+     "url": "http://www.isenlin.cn/sf_4A6EBC19E1794D3998AEFDBA2E530662_209_79ADBCBE498.html",
+     "year": 2024,
+     "by": "agent"
+    },
+    {
+     "status": "yes",
+     "name": "2026安远「安心系列」脐橙品质品鉴「脐橙王」",
+     "holder": "安远本甄生态农业发展有限公司",
+     "url": "https://www.ay.gov.cn/ayzf/c111948/202611/c0ccfb42f42e4ab58a7aded20da1901f.shtml",
+     "year": 2026,
+     "by": "agent"
+    }
+   ],
+   "channel": [
+    {
+     "status": "yes",
+     "name": "盒马村（盒马鲜生直采）",
+     "holder": "信丰县安西镇（86个果园与盒马合作，首批采购超500万斤）",
+     "note": "未点名具体合作社或企业",
+     "url": "http://www.jx.xinhuanet.com/20231207/584772c8b42041d3806d003f578d5a99/c.html",
+     "year": 2023,
+     "by": "agent"
+    },
+    {
+     "status": "yes",
+     "name": "山姆会员店（17.5°鲜榨橙汁）",
+     "holder": "农夫山泉（安远、信丰设柑橘加工基地）",
+     "note": "2024年12月进山姆，为橙汁非鲜果",
+     "url": "https://news.qq.com/rain/a/20250219A08ESR00",
+     "year": 2024,
+     "by": "agent"
+    },
+    {
+     "status": "yes",
+     "name": "山姆、沃尔玛、京东、Ole'、华润万家、盒马（17.5°橙全渠道）",
+     "holder": "农夫山泉／鑫荣懋集团",
+     "note": "鑫荣懋官网稿，2025产季首发在信丰工厂",
+     "url": "https://www.joywingmau.com/m/cn/pphd/612.html",
+     "year": 2025,
+     "by": "agent"
+    },
+    {
+     "status": "hint",
+     "name": "胖东来、山姆、盒马意向对接",
+     "holder": "安远县果企（含安远本甄生态农业）",
+     "note": "政府组织洽谈意向，未证实已供货",
+     "url": "https://www.ganzhou.gov.cn/gzszf/c100022/202610/4f14399d72d341bb932ecf21bf0ff6a1.shtml",
+     "year": 2026,
+     "by": "agent"
+    }
+   ]
+  },
+  "time": "2026-12-17T14:00:20",
+  "trace": "sample-fruit-credentials",
+  "confirmed": false
+ },
+ "a2": {
+  "evidence": {
+   "heritage": [
+    {
+     "status": "yes",
+     "name": "无核蜜橘栽培（第二批临海市级非遗·传统技艺类）",
+     "holder": "临海市（主要流传于涌泉镇）",
+     "note": "只到临海市级，省级名录无蜜橘栽培；保护单位和传承人未见于官方名录，需向临海市文广旅体局核",
+     "url": "http://mp.weixin.qq.com/s?__biz=MzAxMDAzOTIxNA==&mid=2654723121&idx=1&sn=5e02cbf3d961912557a56d59b5fe06e0",
+     "year": 2008,
+     "by": "agent"
+    }
+   ],
+   "award": [
+    {
+     "status": "yes",
+     "name": "绿色食品「柑桔」（编号LB-18-24071108915A）",
+     "holder": "浙江忘不了柑桔专业合作社",
+     "note": "2024年第1534号公告；同批还有临海市涌泉夏山村半腰山桔场「蜜桔」（LB-18-24051108887A）；未查到有机产品证书",
+     "url": "http://www.greenfood.org.cn/cpgg/lsspgg/202411/t20241111_8688130.htm",
+     "year": 2024,
+     "by": "agent"
+    },
+    {
+     "status": "hint",
+     "name": "第12届中国国际森林产品博览会金奖",
+     "holder": "台州玉满园水果专业合作社",
+     "note": "企业官网自述，未见组委会获奖名单",
+     "url": "http://m.yumanyuan.com/nd.jsp?id=20",
+     "year": 2019,
+     "by": "agent"
+    },
+    {
+     "status": "hint",
+     "name": "中国国际农交会金奖、浙江省农博会金奖、中国驰名商标等",
+     "holder": "浙江忘不了柑桔专业合作社",
+     "note": "媒体与百科多源一致，未核到官方证书文件",
+     "url": "http://www.zh-hz.com/HTML/2011/08/26/13620.html",
+     "by": "agent"
+    }
+   ],
+   "channel": [
+    {
+     "status": "yes",
+     "name": "山姆会员店供应商",
+     "holder": "浙江忘不了柑桔专业合作社",
+     "note": "中国城乡金融报报道；山姆商品页未核到",
+     "url": "https://en.zgcxjrb.com/detailArticle/28876917_100650_cxjrb.html?source=1",
+     "year": 2026,
+     "by": "agent"
+    },
+    {
+     "status": "hint",
+     "name": "盒马「东海爆橘」",
+     "holder": "台州嘉盛生态农业有限公司",
+     "note": "行业媒体正文列示在盒马生鲜超市，报道年份待核实",
+     "url": "https://www.freshplaza.cn/article/8809086/dong-hai-bao-ju-huo-bao-shang-shi/",
+     "by": "agent"
+    },
+    {
+     "status": "hint",
+     "name": "盒马合作",
+     "holder": "浙江忘不了柑桔专业合作社",
+     "note": "台州日报2021-09-18报道初步达成、进驻部分门店，原文未打开",
+     "year": 2021,
+     "by": "agent"
+    }
+   ]
+  },
+  "time": "2026-12-17T14:00:20",
+  "trace": "sample-fruit-credentials",
+  "confirmed": false
+ }
+}

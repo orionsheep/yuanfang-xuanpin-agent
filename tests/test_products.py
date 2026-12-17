@@ -12,7 +12,7 @@ from xuanpin.config import load_settings
 from xuanpin.guard import Access
 from xuanpin.products import (CONDITIONS, EVIDENCE_PATH, SEED_PATH, ProductError, Products, brief, geo_entry, page, panda_entry, search, table)
 from xuanpin.season import period_of
-from xuanpin.server import create_app
+from xuanpin.server import create_app, first_rows
 from xuanpin.sheets import export
 
 TODAY = date(2026, 12, 17)
@@ -232,3 +232,12 @@ def test_routes(tmp_path):
         assert client.post(f"/api/products/{rid}/confirm", json={}).status_code == 200
         assert client.post(f"/api/products/{rid}/discard", json={}).status_code == 200
         assert all(r["id"] != rid for r in client.get("/api/products").json()["rows"])
+
+
+def test_example_rows_are_copied_only_once(tmp_path):
+    sample, out = tmp_path / "sample.json", tmp_path / "out"
+    sample.write_text('{"n1": {}}', encoding="utf-8")
+    assert first_rows(out, sample) and (out / "products.json").read_text() == '{"n1": {}}'
+    (out / "products.json").write_text("{}", encoding="utf-8")            # 用过以后就是自己的了
+    assert not first_rows(out, sample) and (out / "products.json").read_text() == "{}"
+    assert not first_rows(tmp_path / "other", tmp_path / "none.json")

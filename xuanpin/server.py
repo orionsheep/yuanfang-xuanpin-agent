@@ -26,7 +26,9 @@ import asyncio
 import contextlib
 import json
 import os
+import shutil
 from datetime import date
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -52,6 +54,7 @@ from .subagents import SUBAGENTS
 from .tools.attachments import AttachmentError, parse_upload
 
 WEB_DIR = PROJECT_ROOT / "web"
+SAMPLE_ROWS = PROJECT_ROOT / "samples" / "products.json"     # 示例里 agent 填过的行
 HOST = os.getenv("XUANPIN_HOST", "127.0.0.1")
 PORT = int(os.getenv("XUANPIN_PORT", "8765"))
 PROMPT_LIMIT = 4000
@@ -367,11 +370,23 @@ ROUTES = [
 app = create_app()
 
 
+def first_rows(output_dir: Path, sample: Path = SAMPLE_ROWS) -> bool:
+    """第一次启动：把示例里 agent 填过的行放进选品表，打开就有蔬菜、肉、海鲜、粮油可看。以后不再动它。"""
+    target = output_dir / "products.json"
+    if target.exists() or not sample.exists():
+        return False
+    output_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(sample, target)
+    return True
+
+
 def main() -> None:
     problem = app.access.problem()
     if problem:
         raise SystemExit(problem)
     shown = "127.0.0.1" if HOST in ("0.0.0.0", "::") else HOST
+    if first_rows(load_settings().output_dir):
+        print("选品表里放进了示例：agent 查过的几个单品，都标着「待核对」。")
     print(f"选品研究台：http://{shown}:{PORT}" + ("（需要访问口令）" if app.access.key else ""))
     uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
 

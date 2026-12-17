@@ -42,4 +42,4 @@ def test_committed_samples_are_clean_and_complete():
         assert not PRIVATE.search(path.read_text(encoding="utf-8")), path.name
         events = normalize(read_records(path))
         assert events[-1]["type"] == "turn_finished" and events[-1]["status"] == "success", path.name
-        assert any(e["type"] == "card_saved" for e in events), path.name
+        assert any(e["type"] in ("rows_saved", "card_saved") for e in events), path.name
