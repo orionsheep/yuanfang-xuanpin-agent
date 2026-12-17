@@ -111,7 +111,6 @@ async def meta(request: Request) -> JSONResponse:
         "models": {"main": settings.main_model, "sub": settings.sub_model},
         "has_key": bool(settings.deepseek_api_key),
         "limits": _manager(request).limits(),
-        "feishu": settings.feishu_enabled,
         "today": date.today().isoformat(),
         "skills": [{"name": name, **skill_info(name)} for name in SKILLS],
         "agents": [{"name": name, **agent_info(name),

@@ -1,7 +1,7 @@
 """演示前检查：uv run python -m xuanpin.doctor
 
 不花钱（只向模型发一个 8 个 token 的请求），一分钟内跑完。逐项打印 ✓ / ! / ✗，有 ✗ 时退出码是 1。
-查的是现场最容易出问题的地方：模型 Key、网络和代理、天气接口、飞书、端口、离线示例、磁盘、对外开放的设置。
+查的是现场最容易出问题的地方：模型 Key、网络和代理、天气接口、选品表、端口、离线示例、磁盘、对外开放的设置。
 """
 
 from __future__ import annotations
@@ -18,8 +18,10 @@ from dataclasses import dataclass
 import httpx
 
 from .config import PROJECT_ROOT, Settings, load_settings
+from .credentials import GEO_PATH, PANDA_PATH, _load
 from .guard import Access
 from .patrol import WatchlistError, load_watchlist, parse_at
+from .products import Products
 from .tools.pages import PageError, _fetch
 
 SITES = [  # (名字, 网址, 打不开时的提示)
@@ -77,12 +79,14 @@ async def check_site(name: str, url: str, hint: str) -> Check:
     return Check("ok", name, f"能打开，用了 {took:.1f} 秒")
 
 
-def check_feishu(s: Settings) -> Check:
-    if not s.feishu_enabled:
-        return Check("warn", "飞书多维表格", "没配置，品类卡只存在本地", "要写进「待确认」表，在 .env 填 FEISHU_BASE_TOKEN 和 FEISHU_TABLE。")
-    if not shutil.which("lark-cli"):
-        return Check("fail", "飞书多维表格", "配置了表格，但找不到 lark-cli 命令", "先装好 lark-cli，并用 --profile " + s.feishu_profile + " 登录。")
-    return Check("ok", "飞书多维表格", f"已配置，用 lark-cli 的 {s.feishu_profile} 身份写入")
+def check_table(s: Settings) -> Check:
+    """选品表和两份背书名录都在本地，缺了页面就是空的。"""
+    rows = Products(s.output_dir).rows()
+    geo, panda = (len(_load(path)["items"]) for path in (GEO_PATH, PANDA_PATH))
+    if not rows or not geo or not panda:
+        return Check("fail", "选品表和名录", f"选品表 {len(rows)} 行，国家地标 {geo} 个，熊猫指南 {panda} 个", "data/ 里的文件缺了，用 git checkout data 找回来。")
+    waiting = sum(not r["confirmed"] for r in rows)
+    return Check("ok", "选品表和名录", f"选品表 {len(rows)} 行" + (f"（{waiting} 行待核对）" if waiting else "") + f"，国家地标 {geo} 个，熊猫指南 {panda} 个")
 
 
 def check_port() -> Check:
@@ -136,7 +140,7 @@ async def main() -> int:
     s = load_settings()
     print(f"选品研究台 · 演示前检查（模型 {s.main_model}，端点 {s.api_base_url}）\n")
     checks = await asyncio.gather(check_model(s), *(check_site(*site) for site in SITES))
-    checks = [*checks, check_feishu(s), check_port(), *check_local(s)]
+    checks = [*checks, check_table(s), check_port(), *check_local(s)]
     for c in checks:
         print(c.line())
     fails = sum(c.level == "fail" for c in checks)

@@ -1,4 +1,4 @@
-"""运行配置：DeepSeek 端点、模型、输出目录、飞书多维表格。
+"""运行配置：DeepSeek 端点、模型、输出目录、成本上限。
 
 所有值都从项目根目录的 .env 读取（模板见 .env.example）。
 """
@@ -45,9 +45,6 @@ class Settings:
     effort: str
     output_dir: Path
     agent_home: Path
-    feishu_profile: str
-    feishu_base_token: str
-    feishu_table: str
     max_budget_usd: float | None
     api_base_url: str = DEEPSEEK_ANTHROPIC_BASE_URL
     max_steps: int = MAX_STEPS
@@ -55,10 +52,6 @@ class Settings:
     daily_runs: int = DAILY_RUNS
     watchlist: Path = PROJECT_ROOT / "config" / "watchlist.json"   # 每日巡检的商品清单和节日表
     patrol_at: str = "08:00"                                         # 每天几点巡检；off = 只手动跑
-
-    @property
-    def feishu_enabled(self) -> bool:
-        return bool(self.feishu_base_token and self.feishu_table)
 
 
 def load_settings() -> Settings:
@@ -76,9 +69,6 @@ def load_settings() -> Settings:
         output_dir=PROJECT_ROOT / os.getenv("XUANPIN_OUTPUT_DIR", "output"),
         # 独立的 Claude Code 配置目录：不读用户自己的 ~/.claude（设置、登录态、全局记忆）
         agent_home=PROJECT_ROOT / ".agent-home",
-        feishu_profile=os.getenv("FEISHU_PROFILE", "yuanfang"),
-        feishu_base_token=os.getenv("FEISHU_BASE_TOKEN", "").strip(),
-        feishu_table=os.getenv("FEISHU_TABLE", "").strip(),
         max_budget_usd=float(budget) if budget else None,
         watchlist=PROJECT_ROOT / os.getenv("XUANPIN_WATCHLIST", "config/watchlist.json"),
         patrol_at=os.getenv("XUANPIN_PATROL_AT", "08:00").strip(),

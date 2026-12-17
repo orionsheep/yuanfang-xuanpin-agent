@@ -1,29 +1,32 @@
-"""进程内 MCP 工具：读网页、产区天气、保存品类卡、推送飞书多维表格、读用户上传的附件。
+"""进程内 MCP 工具：查选品表、查背书名录、填选品表、读网页、产区天气、读附件、记选品规矩。
 
 DeepSeek 的兼容层会忽略 tool_result.is_error，所以出错时文本里也要写明「错误」。
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
+from datetime import date
 from typing import Any
 
 from claude_agent_sdk import ToolAnnotations, create_sdk_mcp_server, tool
 
 from ..config import load_settings
+from ..credentials import CredentialError
+from ..products import ProductError
 from ..rules import RuleError, Rules
 from .attachments import AttachmentError, read_attachment
-from .cards import CARD_SCHEMA, card_to_feishu_fields, save_card
 from .pages import PageError, read_page
+from .table import LOOKUP_SCHEMA, SAVE_SCHEMA, SEARCH_SCHEMA, fill, look, lookup
 from .weather import weather_outlook
 
 SERVER_NAME = "xuanpin"
 TOOL_NAMES = {
     "read_page": f"mcp__{SERVER_NAME}__read_page",
     "weather": f"mcp__{SERVER_NAME}__get_weather_outlook",
-    "save_card": f"mcp__{SERVER_NAME}__save_category_card",
-    "feishu": f"mcp__{SERVER_NAME}__push_card_to_feishu",
+    "search_products": f"mcp__{SERVER_NAME}__search_products",
+    "lookup": f"mcp__{SERVER_NAME}__lookup_credentials",
+    "save_products": f"mcp__{SERVER_NAME}__save_products",
     "attachment": f"mcp__{SERVER_NAME}__read_attachment",
     "remember_rule": f"mcp__{SERVER_NAME}__remember_rule",
     "forget_rule": f"mcp__{SERVER_NAME}__forget_rule",
@@ -147,56 +150,57 @@ async def get_weather_outlook(args: dict[str, Any]) -> dict[str, Any]:
 
 
 @tool(
-    "save_category_card",
-    "调研结束时调用：把结构化的品类卡保存到本地（JSON 和 Markdown），返回文件路径。每个品种调用一次。",
-    CARD_SCHEMA,
+    "search_products",
+    "在选品表里找：一行是一个「单品 × 产区」，带上市期、口味和八个条件（产地应季、国家地标、熊猫指南、非遗、有机或获奖、高端渠道供过、"
+    "有供应商线索、合江浙沪口味）各有没有。动手查之前先看这里，表里有的不用再查。✓ 是满足，「线索」不算满足，✗ 是查过没有，「没查」是还没查。",
+    SEARCH_SCHEMA,
+    annotations=READ_ONLY,
 )
-async def save_category_card(args: dict[str, Any]) -> dict[str, Any]:
-    settings = load_settings()
-    paths = save_card(args, settings.output_dir)
-    return _text({"saved": paths})
+async def search_products(args: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return _text(look(load_settings(), args, date.today()))
+    except ProductError as exc:
+        return _text(str(exc), error=True)
 
 
 @tool(
-    "push_card_to_feishu",
-    "把已保存的品类卡写进飞书多维表格的「待确认」表，供选品同事审核。参数是 save_category_card 返回的 json 路径。",
-    {
-        "type": "object",
-        "properties": {"card_json_path": {"type": "string"}},
-        "required": ["card_json_path"],
-    },
+    "lookup_credentials",
+    "查两份完整的官方名录：国家地理标志（国家知识产权局公告过的、农业农村部登记过的，带申请人和获准使用的企业）、熊猫指南 2026 榜单（带星级和企业）。"
+    "不联网、马上有结果。查地标和熊猫指南只用它，不要上网搜。一个单品常有别名，连同产地名一起查。",
+    LOOKUP_SCHEMA,
+    annotations=READ_ONLY,
 )
-async def push_card_to_feishu(args: dict[str, Any]) -> dict[str, Any]:
-    settings = load_settings()
-    if not settings.feishu_enabled:
-        return _text("飞书表格还没配置，已跳过推送，品类卡保存在本地。（要启用就在 .env 里填 FEISHU_BASE_TOKEN 和 FEISHU_TABLE）")
+async def lookup_credentials(args: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return _text(lookup(args))
+    except (ProductError, CredentialError) as exc:
+        return _text(str(exc), error=True)
 
-    from pathlib import Path
 
-    path = Path(args["card_json_path"]).resolve()
-    cards_dir = (settings.output_dir / "cards").resolve()
-    if cards_dir not in path.parents or not path.is_file():
-        return _text(f"只能推送 {cards_dir} 下已保存的品类卡：{path}", error=True)
+def _save_products(trace: str):
+    """trace 是这次调研的编号，记在行上，页面能跳回来看是怎么查的。"""
 
-    fields = card_to_feishu_fields(json.loads(path.read_text(encoding="utf-8")))
-    proc = await asyncio.create_subprocess_exec(
-        "lark-cli", "--profile", settings.feishu_profile,
-        "base", "+record-upsert", "--as", "user",
-        "--base-token", settings.feishu_base_token,
-        "--table-id", settings.feishu_table,
-        "--json", json.dumps(fields, ensure_ascii=False),
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    @tool(
+        "save_products",
+        "把查到的填进选品表，一次可以填好几行。选品部写的行只补背书，不会改他们写的内容；agent 填的行都标着「待核对」，由同事确认。"
+        "返回每一行现在满足几条；有 warnings 的是背书被降成了线索，有 failed 的没存进去，照说明改好只再存那几行。",
+        SAVE_SCHEMA,
     )
-    out, err = await proc.communicate()
-    if proc.returncode != 0:
-        return _text(f"lark-cli 返回 {proc.returncode}：{(err or out).decode(errors='ignore')[:800]}", error=True)
-    return _text({"pushed": True, "lark_cli": out.decode(errors="ignore")[:800]})
+    async def save_products(args: dict[str, Any]) -> dict[str, Any]:
+        try:
+            result = fill(load_settings(), args, date.today(), trace)
+        except ProductError as exc:
+            return _text(str(exc), error=True)
+        return _text(result if result["saved"] else "一行都没存进去：" + "；".join(f"{f['name']}：{f['error']}" for f in result["failed"]),
+                     error=not result["saved"])
+
+    return save_products
 
 
-def build_tool_server():
+def build_tool_server(trace: str = ""):
     return create_sdk_mcp_server(
         name=SERVER_NAME,
-        version="0.1.0",
-        tools=[read_page_tool, get_weather_outlook, save_category_card, push_card_to_feishu, read_attachment_tool,
+        version="0.2.0",
+        tools=[search_products, lookup_credentials, _save_products(trace), read_page_tool, get_weather_outlook, read_attachment_tool,
                remember_rule, forget_rule],
     )

@@ -222,11 +222,34 @@ def _credential(raw: Any) -> tuple[str, dict[str, Any], str]:
             item["status"], warn = "hint", f"国家地理标志名录里没有叫「{text['name']}」的，先记成线索；用 lookup_credentials 查到正式名字再填。"
         elif key == "panda" and not panda_entry(text["name"]):
             item["status"], warn = "hint", f"熊猫指南 2026 榜单里没有「{text['name']}」，先记成线索；name 要写榜单上的品牌名。"
+        elif key == "taste" and not (text["url"] or text["note"]):
+            item["status"], warn = "hint", "江浙沪口味写「有」要在 note 里写依据（哪些人怎么说的），先记成线索。"
         elif key not in ("geo", "panda", "taste") and not text["url"]:
             item["status"], warn = "hint", f"{raw['type']}「{text['name'] or text['note']}」没有来源网址，只能算线索。"
         elif key == "channel" and SELF_SAID.search(text["name"] + text["note"]):
             item["status"], warn = "hint", f"「{text['name']}」是供应商自己说的，只能算线索。"
     return key, item, warn
+
+
+_CONTENT = ("name", "origin", "category", "group", "variety", "season", "greenhouse", "taste", "points", "risk", "relay", "sources")
+
+
+def _similar(rows: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, Any]]:
+    """单品相同、名字里的地名对得上的行：多半是同一行，只是写法不一样（象山红美人、象山红美人柑橘）。"""
+    kind = plain_name(new["variety"])
+
+    def place(row: dict[str, Any]) -> str:
+        return plain_name(row["name"]).replace(kind, "")
+
+    mine, out = place(new), []
+    for r in rows:
+        if plain_name(r["variety"]) != kind:
+            continue
+        theirs = place(r)
+        if (len(mine) >= 2 and (mine in plain_name(r["name"]) or mine in r["origin"])) or (len(theirs) >= 2 and theirs in plain_name(new["name"])) \
+                or r["origin"] == new["origin"]:
+            out.append(r)
+    return out
 
 
 class Products:
@@ -265,11 +288,31 @@ class Products:
     def find(self, rid: str) -> dict[str, Any] | None:
         return next((r for r in self.rows() if r["id"] == rid), None)
 
+    @staticmethod
+    def _row(raw: dict[str, Any]) -> dict[str, Any]:
+        """检查 agent 写的一行，整理成表里的样子。"""
+        name, origin, variety = (_clean(raw.get(k), n) for k, n in (("name", 60), ("origin", 60), ("variety", 30)))
+        if raw.get("category") not in CATEGORIES:
+            raise ProductError(f"category 只能是：{'、'.join(CATEGORIES)}。")
+        if not name or not origin or not variety:
+            raise ProductError("新的一行要写 name（产区加单品，如 连州菜心）、variety（单品，如 菜心）和 origin（产区，具体到县）。")
+        season = parse_season(str(raw.get("season") or ""))
+        if not season:
+            raise ProductError(f"{name} 的上市期「{raw.get('season') or ''}」看不懂，写成「11月–次年2月」「10月下旬–12月（主销11–12月）」「全年」这样。")
+        taste = raw.get("taste") if isinstance(raw.get("taste"), dict) else {}
+        return {
+            "category": raw["category"], "group": _clean(raw.get("group"), 20) or variety, "variety": variety,
+            "name": name, "origin": origin, "season": {"text": _clean(raw["season"], 60), **season, "forced": bool(raw.get("greenhouse"))},
+            "taste": {k: _clean(v, 60) for k, v in taste.items() if k in ("style", "sugar", "acid", "texture") and v},
+            **{k: _clean(raw.get(k), 200) for k in ("points", "risk", "relay")}, "notes": [], "imported": False,
+            "source": "agent 查的", "sources": [u for u in map(str, raw.get("sources") or []) if u.startswith("http")][:8],
+        }
+
     def save(self, raw: dict[str, Any], trace: str = "") -> dict[str, Any]:
-        """agent 填一行。老行只补背书、不改选品部写的内容；新行要写全品类、单品、产区和上市期。"""
+        """agent 填一行。选品部的行只补背书、不改他们写的内容；agent 自己填的、还没人核对过的行可以重写。"""
         if not isinstance(raw, dict):
             raise ProductError("每一行要是一个对象。")
-        name, origin = _clean(raw.get("name"), 60), _clean(raw.get("origin"), 60)
+        name = _clean(raw.get("name"), 60)
         rows = self.rows()
         old = next((r for r in rows if r["id"] == raw.get("id")), None) or next(
             (r for r in rows if name and plain_name(r["name"]) == plain_name(name)), None)
@@ -281,27 +324,20 @@ class Products:
                 warnings.append(warn)
         extra = {k: dict(v) for k, v in self._extra().items()}
         if old is None:
-            if raw.get("category") not in CATEGORIES:
-                raise ProductError(f"category 只能是：{'、'.join(CATEGORIES)}。")
-            variety = _clean(raw.get("variety"), 30)
-            if not name or not origin or not variety:
-                raise ProductError("新的一行要写 name（产区加单品，如 连州菜心）、variety（单品，如 菜心）和 origin（产区，具体到县）。")
-            taste = raw.get("taste") if isinstance(raw.get("taste"), dict) else {}
-            season = parse_season(str(raw.get("season") or ""))
-            if not season:
-                raise ProductError(f"{name} 的上市期「{raw.get('season') or ''}」看不懂，写成「11月–次年2月」「10月下旬–12月（主销11–12月）」「全年」这样。")
-            row = {
-                "category": raw["category"], "group": _clean(raw.get("group"), 20) or variety, "variety": variety,
-                "name": name, "origin": origin, "season": {"text": _clean(raw["season"], 60), **season, "forced": bool(raw.get("greenhouse"))},
-                "taste": {k: _clean(v, 60) for k, v in taste.items() if k in ("style", "sugar", "acid", "texture") and v},
-                **{k: _clean(raw.get(k), 200) for k in ("points", "risk", "relay")}, "notes": [], "imported": False,
-                "source": "agent 查的", "sources": [u for u in map(str, raw.get("sources") or []) if u.startswith("http")][:8],
-            }
-            rid = row_id(name, origin)
+            row = self._row(raw)
+            same = [] if raw.get("different") is True else _similar(rows, row)
+            if same:
+                raise ProductError(f"表里已经有相近的行：{'、'.join(f'[{r['id']}] {r['name']}（{r['origin']}）' for r in same[:3])}。"
+                                   f"是同一个就带上它的 id 补背书；确实不是一回事（另一个产区、另一个品种），加上 different: true 再存。")
+            rid = row_id(row["name"], row["origin"])
             extra[rid] = {"row": row}
         else:
             rid = old["id"]
             extra.setdefault(rid, {})
+            mine = {k: v for k, v in raw.items() if k in _CONTENT and v not in (None, "", [], {})}
+            if old["by"] == "agent" and not old["confirmed"] and mine:
+                was = {**{k: old.get(k) for k in _CONTENT}, "season": old["season"]["text"], "greenhouse": old["season"]["forced"]}
+                extra[rid]["row"] = self._row({**was, **mine})
         # 同一个条件再查一次，用新的换掉 agent 以前写的
         extra[rid]["evidence"] = {**(extra[rid].get("evidence") or {}), **evidence}
         extra[rid] |= {"time": datetime.now().isoformat(timespec="seconds"), "trace": trace or extra[rid].get("trace") or "", "confirmed": False}
@@ -332,6 +368,13 @@ class Products:
 
 def taste_rules() -> dict[str, Any]:
     return {k: v for k, v in _load(TASTE_PATH, {}).items() if isinstance(v, dict)}
+
+
+def taste_section() -> str:
+    """写进系统提示词：各品类合江浙沪口味的标准。"""
+    lines = [f"- {c}：{rule['like']}" + (f"。有糖度和酸度的按糖酸比算，{rule['ratio_min']} 以上算合" if rule.get("ratio_min") else "")
+             for c, rule in taste_rules().items() if rule.get("like")]
+    return "\n\n## 江浙沪口味的标准（选品部还没最后定，先按这个；派研究员查口味时写进任务书）\n" + "\n".join(lines) if lines else ""
 
 
 def season_months(row: dict[str, Any], today: date) -> list[int]:

@@ -13,8 +13,9 @@
     delta           {agent, block, text, id?, tool?}    主 agent 正在生成的增量
     tool_call       {agent, id, tool, name, label, detail?}
     tool_result     {agent, id, ok, text, title?, links?, data?}   title 是读到的网页标题
-    card_saved      {card, paths}
-    feishu          {status, text, card}                pushed / skipped / failed，card 是那张卡的 json 路径
+    rows_saved      {rows, failed?}                     填了选品表：rows 每行有 id、name、new、score、checks（八个条件各是什么状态）和填的内容
+    card_saved      {card, paths}                       品类卡和飞书是旧版的产出，只在以前的会话里有
+    feishu          {status, text, card}
     notice          {level, text}
     stopping        {}                                  用户点了停止
     turn_finished   {turn, status, turns?, duration_ms?, usage?, error?}   success / error / stopped / failed
@@ -35,6 +36,7 @@ REPORT_MIN_CHARS = 200    # 比这短的文字不算调研报告
 ASYNC_LAUNCHED = "Async agent launched"   # 子 agent 被放到后台时，Agent 工具马上返回的是这句话，不是报告
 RESULT_CHARS = 6000
 MAX_LINKS = 12            # 一次搜索最多给前端这么多条链接
+ROW_FIELDS = ("category", "variety", "origin", "season", "greenhouse", "taste", "points", "risk", "relay", "credentials", "sources")
 
 _HANDBACK = re.compile(r"The report follows:\s*")
 _LINK = re.compile(r'\{"title":"((?:[^"\\]|\\.)*)","url":"((?:[^"\\]|\\.)*)"\}')
@@ -71,7 +73,13 @@ def tool_kind(name: str | None) -> str:
         return "fetch"
     if name.endswith("get_weather_outlook"):
         return "weather"
-    if name.endswith("save_category_card"):
+    if name.endswith("search_products"):
+        return "products"
+    if name.endswith("lookup_credentials"):
+        return "credential"
+    if name.endswith("save_products"):
+        return "save_rows"
+    if name.endswith("save_category_card"):         # 这个和下一个只在旧轨迹里有
         return "save_card"
     if name.endswith("push_card_to_feishu"):
         return "feishu"
@@ -99,6 +107,16 @@ def describe_tool(name: str, args: dict[str, Any]) -> tuple[str, str, str | None
         else:
             where = f"{args.get('latitude')}, {args.get('longitude')}"
         return kind, f"{where} · 未来 {args.get('days') or 10} 天天气", None
+    if kind == "products":
+        when = f"{args['month']} 月" if args.get("month") else str(args.get("term") or "")
+        what = [str(args.get("keyword") or ""), str(args.get("category") or ""), f"{when}当季" if args.get("in_season") else when, *map(str, args.get("conditions") or [])]
+        return kind, " · ".join(x for x in what if x) or "整张表", None
+    if kind == "credential":
+        return kind, "、".join(map(str, args.get("keywords") or [])), None
+    if kind == "save_rows":
+        rows = [r for r in args.get("rows") or [] if isinstance(r, dict)]
+        names = [str(r["name"]) for r in rows if r.get("name")]
+        return kind, ("、".join(names[:3]) + ("等" if len(names) > 3 else "") + "，" if names else "") + f"共 {len(rows)} 行", None
     if kind == "save_card":
         return kind, str(args.get("variety") or args.get("category") or "品类卡"), None
     if kind == "feishu":
@@ -150,6 +168,19 @@ def clean_handback(text: str) -> str:
     m = _HANDBACK.search(text)
     body = text[m.end():] if m else text
     return "\n".join(line[1:] if line.startswith(" ") else line for line in body.splitlines()).strip()
+
+
+def saved_rows(args: dict[str, Any], text: str) -> dict[str, Any] | None:
+    """save_products 的结果里只有编号和满足几条，内容在参数里：按第几行对上，页面不用另外去查表。"""
+    try:
+        result = json.loads(text)
+        sent = args["rows"]
+        rows = [{k: s.get(k) for k in ("id", "name", "new", "score", "checks", "warnings") if s.get(k) is not None}
+                | {k: v for k, v in sent[s["row"] - 1].items() if k in ROW_FIELDS} for s in result["saved"]]
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        return None
+    failed = [{"name": str(f.get("name") or ""), "error": str(f.get("error") or "")} for f in result.get("failed") or []]
+    return {"rows": rows, **({"failed": failed} if failed else {})} if rows else None
 
 
 class Normalizer:
@@ -267,6 +298,7 @@ class Normalizer:
             call = self._calls.pop(cid)
             extra: dict[str, Any] = {}
             text = self._relative(text)
+            saved = saved_rows(call["input"], text) if call["tool"] == "save_rows" and not failed else None
             if call["tool"] == "search" and not failed:
                 links, text = parse_search(text)
                 extra["links"] = links[:MAX_LINKS]
@@ -283,6 +315,8 @@ class Normalizer:
                 except ValueError:
                     pass
             emit("tool_result", agent=call["agent"], id=cid, ok=not failed, text=text[:RESULT_CHARS], **extra)
+            if saved:
+                emit("rows_saved", **saved)
             if call["tool"] == "save_card" and not failed:
                 emit("card_saved", card=call["input"], paths=self._paths(text))
             elif call["tool"] == "feishu":
@@ -397,9 +431,10 @@ def normalize(records: Any, project_root: str = "") -> list[dict[str, Any]]:
 
 
 def summarize(events: list[dict[str, Any]]) -> dict[str, Any]:
-    """会话列表里的一行：标题、状态、用时、派了几个研究员、出了哪些品类卡。"""
+    """会话列表里的一行：标题、状态、用时、派了几个研究员、填了哪几行。"""
     s: dict[str, Any] = {"title": "", "status": "empty", "started": None, "ended": None, "turns": 0,
-                         "duration_ms": 0, "agents": 0, "steps": 0, "cards": [], "sdk_session": None}
+                         "duration_ms": 0, "agents": 0, "steps": 0, "rows": [], "cards": [], "sdk_session": None}
+    rows: dict[str, str] = {}
     turn_start = None
     for e in events:
         kind = e["type"]
@@ -415,6 +450,9 @@ def summarize(events: list[dict[str, Any]]) -> dict[str, Any]:
             s["agents"] += 1
         elif kind == "tool_call":
             s["steps"] += 1
+        elif kind == "rows_saved":
+            rows |= {r["id"]: r["name"] for r in e["rows"]}        # 同一行补几次只算一行
+            s["rows"] = list(rows.values())
         elif kind == "card_saved":
             card = e.get("card") or {}
             s["cards"].append({"variety": card.get("variety"), "category": card.get("category"),

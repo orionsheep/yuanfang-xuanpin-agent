@@ -127,6 +127,71 @@ def test_seed_rows_keep_their_content(tmp_path):
         products.discard("a46")
 
 
+def test_near_duplicates_are_refused(tmp_path):
+    products = Products(tmp_path)
+    for name, origin in (("象山红美人柑橘", "浙江宁波象山"), ("象山爱媛红美人", "浙江象山县")):
+        with pytest.raises(ProductError, match=r"\[a10\] 象山红美人"):
+            products.save({**NEW, "name": name, "origin": origin, "category": "水果", "variety": "红美人"})
+    late = {**NEW, "category": "水果", "variety": "红美人", "credentials": []}
+    assert products.save({**late, "name": "衢州红美人", "origin": "浙江衢州"})["new"]
+    assert products.save({**late, "name": "象山露天红美人", "origin": "浙江宁波象山", "different": True})["new"]      # 同一个地方的另一种
+
+
+def test_agent_can_rewrite_its_own_row_until_confirmed(tmp_path):
+    products = Products(tmp_path)
+    rid = products.save(NEW)["id"]
+    products.save({"id": rid, "season": "11月–次年3月", "risk": "运输怕压"})
+    again = products.find(rid)
+    assert again["season"]["text"] == "11月–次年3月" and again["risk"] == "运输怕压" and again["points"] == "霜后更甜"
+    assert len(again["evidence"]["geo"]) == 1                 # 没提到的背书还在
+    products.confirm(rid)
+    products.save({"id": rid, "season": "全年"})
+    assert products.find(rid)["season"]["text"] == "11月–次年3月"       # 人核对过的不再改
+
+
+def test_table_tools(tmp_path):
+    from xuanpin.tools.table import fill, look, lookup
+
+    s = settings(tmp_path)
+    found = lookup({"keywords": ["连州菜心", "不存在的东西"]})
+    assert "连州菜心｜广东省｜申请人 连州市" in found and "国家地标里没有「不存在的东西」" in found and "粤小芊" in found
+    with pytest.raises(ProductError):
+        lookup({"keywords": [" "]})
+    assert "没有对得上的" in look(s, {"keyword": "菜心"}, TODAY)
+    result = fill(s, {"rows": [NEW, {**NEW, "name": "没写上市期", "season": ""}, {"id": "a10", "credentials": [
+        {"type": "高端渠道", "status": "有", "name": "供过山姆"}]}]}, TODAY, "trace_1")
+    assert [(x["row"], x["name"], x["new"]) for x in result["saved"]] == [(1, "连州菜心", True), (3, "象山红美人", False)]
+    assert result["saved"][0]["checks"]["geo"] == "yes" and result["saved"][0]["score"] == sum(v == "yes" for v in result["saved"][0]["checks"].values())
+    assert result["saved"][1]["checks"]["channel"] == "hint" and "没有来源网址" in result["saved"][1]["warnings"][0]
+    assert result["failed"][0]["row"] == 2 and "看不懂" in result["failed"][0]["error"]
+    assert Products(tmp_path).find(result["saved"][0]["id"])["trace"] == "trace_1"
+    assert "连州菜心" in look(s, {"keyword": "菜心", "in_season": True}, TODAY)
+    with pytest.raises(ProductError):
+        look(s, {"month": 13}, TODAY)
+
+
+def test_agent_is_wired_up(tmp_path):
+    """剧本、研究员、工具的名字对得上；口味标准写进了提示词。"""
+    import re
+
+    from xuanpin.agent import SKILLS, build_options
+    from xuanpin.catalog import AGENT_INFO, SKILL_INFO
+    from xuanpin.config import PROJECT_ROOT
+    from xuanpin.subagents import SUBAGENTS
+    from xuanpin.tools import TOOL_NAMES
+
+    options = build_options(settings(tmp_path), trace="t1")
+    assert "醋要酸里带香" in options.system_prompt and set(TOOL_NAMES.values()) <= set(options.allowed_tools)
+    books = {p.parent.name: p.read_text() for p in (PROJECT_ROOT / ".claude" / "skills").glob("*/SKILL.md")}
+    assert set(books) == set(SKILLS) and all(SKILL_INFO[s]["example"] for s in SKILLS) and set(SUBAGENTS) <= set(AGENT_INFO)
+    known = set(SKILLS) | set(SUBAGENTS) | {n.rsplit("__", 1)[-1] for n in TOOL_NAMES.values()}
+    for name, text in {**books, "系统提示词": options.system_prompt}.items():
+        assert f"name: {name}\n" in text or name == "系统提示词"
+        used = {w for w in re.findall(r"\b[a-z]+(?:[-_][a-z]+)+\b", text)} - {"in_season", "people-first"}
+        assert used <= known, (name, used - known)
+    assert all(set(a.tools) <= set(options.allowed_tools) for a in SUBAGENTS.values())
+
+
 def test_search_for_the_agent(tmp_path):
     products = Products(tmp_path)
     names = [r["name"] for r in search(products, period_of(TODAY, 12), TODAY, keyword="红美人")]

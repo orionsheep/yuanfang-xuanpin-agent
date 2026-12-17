@@ -20,7 +20,7 @@ from .config import load_settings
 from .sessions import SessionError, SessionManager
 
 PROMPT = (
-    "这是一次上线前的连通性检查，请照做，不要加载剧本、不要派研究员、不要保存品类卡：\n"
+    "这是一次上线前的连通性检查，请照做，不要加载剧本、不要派研究员、不要填选品表：\n"
     "1) 用 get_weather_outlook 查丹东（place_pinyin=Dandong，province=辽宁）未来 3 天的天气；\n"
     "2) 用 WebSearch 搜一次「丹东草莓 上市」；\n"
     "3) 用两三句话回答：丹东草莓现在是不是上市季。"

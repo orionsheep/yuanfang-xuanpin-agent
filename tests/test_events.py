@@ -46,7 +46,7 @@ def test_parallel_agents_hand_back_reports():
     tape.back("a2", "错误：接口超时", is_error=True)
     tape.done()
     spawned = tape.events("agent_spawned")
-    assert [(e["agent"], e["label"]) for e in spawned] == [("a1", "产区地标调研员"), ("a2", "行情监测员")]
+    assert [(e["agent"], e["label"]) for e in spawned] == [("a1", "产区调研员"), ("a2", "行情监测员")]
     finished = {e["agent"]: e for e in tape.events("agent_finished")}
     assert finished["a1"]["status"] == "completed" and "report" not in finished["a1"]   # 正文已经在 text 事件里，不重复发
     assert finished["a2"]["status"] == "failed"
@@ -112,6 +112,32 @@ def test_saved_card_and_relative_paths():
     saved, feishu = tape.events("card_saved", "feishu")
     assert saved["card"]["variety"] == "丹东 99 草莓" and saved["paths"] == {"json": "output/cards/x.json"}
     assert feishu["status"] == "skipped"
+
+
+def test_saved_rows_carry_what_was_filled_in():
+    """表是会变的，事件里要带够内容：以后回放、换一台电脑看，也知道当时填了什么。"""
+    sent = [{"name": "连州菜心", "category": "蔬菜", "season": "11月–次年2月", "credentials": [{"type": "国家地标", "status": "有", "name": "连州菜心"}]},
+            {"name": "没有上市期的"}, {"id": "a10", "credentials": [{"type": "非遗", "status": "没查到"}]}]
+    result = {"saved": [{"row": 1, "id": "n1", "name": "连州菜心", "new": True, "score": 4, "checks": {"geo": "yes"}, "now": "……"},
+                        {"row": 3, "id": "a10", "name": "象山红美人", "new": False, "score": 4, "checks": {"geo": "hint"}, "now": "……"}],
+              "failed": [{"row": 2, "name": "没有上市期的", "error": "上市期看不懂"}]}
+    tape = Tape().prompt().call("s1", "mcp__xuanpin__save_products", rows=sent).back("s1", json.dumps(result, ensure_ascii=False))
+    tape.call("s2", "mcp__xuanpin__save_products", rows=sent[2:]).back("s2", json.dumps({"saved": [{**result["saved"][1], "row": 1}]}, ensure_ascii=False))
+    tape.call("s3", "mcp__xuanpin__save_products", rows=sent[1:2]).back("s3", "一行都没存进去：上市期看不懂", is_error=True).done()
+    call = tape.events("tool_call")[0]
+    assert (call["tool"], call["label"]) == ("save_rows", "连州菜心、没有上市期的，共 3 行")
+    first, again = tape.events("rows_saved")                       # 全没存进去的那次没有事件
+    assert [(r["id"], r["name"], r["new"]) for r in first["rows"]] == [("n1", "连州菜心", True), ("a10", "象山红美人", False)]
+    assert first["rows"][0]["season"] == "11月–次年2月" and first["rows"][1]["credentials"][0]["status"] == "没查到"
+    assert first["failed"] == [{"name": "没有上市期的", "error": "上市期看不懂"}] and "failed" not in again
+    assert summarize(tape.events())["rows"] == ["连州菜心", "象山红美人"]      # 同一行补两次只算一行
+
+
+def test_table_tools_have_readable_labels():
+    tape = Tape().prompt().call("t1", "mcp__xuanpin__search_products", category="水果", month=12, in_season=True, conditions=["国家地标"])
+    tape.call("t2", "mcp__xuanpin__search_products").call("t3", "mcp__xuanpin__lookup_credentials", keywords=["菜心", "菜薹"])
+    assert [(e["tool"], e["label"]) for e in tape.events("tool_call")] == [
+        ("products", "水果 · 12 月当季 · 国家地标"), ("products", "整张表"), ("credential", "菜心、菜薹")]
 
 
 def test_live_feed_equals_replay():

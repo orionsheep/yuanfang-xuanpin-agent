@@ -203,7 +203,7 @@ class LiveSession:
 
     async def _main(self, turn: dict[str, Any] | None) -> None:
         stderr_lines: list[str] = []
-        options = build_options(self.manager.settings, stderr=stderr_lines.append, resume=self.resume, partial=True)
+        options = build_options(self.manager.settings, stderr=stderr_lines.append, resume=self.resume, partial=True, trace=self.id)
         self.rules_key = self.rules.key()     # 系统提示词里已经是这一版
         try:
             if self.normalizer.turn_open:  # 接着一个没正常结束的会话继续：先把上一轮收尾

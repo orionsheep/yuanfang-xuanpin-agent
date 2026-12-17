@@ -7,13 +7,14 @@ from pathlib import Path
 from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 
 from .config import PROJECT_ROOT, Settings, agent_env, load_settings
+from .products import taste_section
 from .prompts import MAIN_SYSTEM_PROMPT
 from .recorder import ConsolePrinter, Recorder, dump, new_trace_path, now
 from .rules import Rules
 from .subagents import SUBAGENTS
 from .tools import TOOL_NAMES, build_tool_server
 
-SKILLS = ["new-product-research", "season-window-patrol", "sentiment-analysis", "market-watch"]
+SKILLS = ["product-table", "season-picks", "credential-check", "sentiment-analysis"]
 BUILTIN_TOOLS = ["WebSearch", "Agent"]   # 读网页用自己的 read_page，不用内置的 WebFetch（原因见 tools/pages.py）
 # 可用的内置工具全集。Skill 必须在这里，否则模型只能看到剧本名字、读不到剧本内容；
 # 哪些剧本能加载由 skills=SKILLS 控制（SDK 会自动放行 Skill(剧本名)）。
@@ -25,11 +26,13 @@ def build_options(
     stderr=None,
     resume: str | None = None,
     partial: bool = False,
+    trace: str = "",
 ) -> ClaudeAgentOptions:
-    """resume：接着某个 SDK 会话继续聊；partial：把主 agent 的流式增量也发出来（前端打字效果）。"""
+    """resume：接着某个 SDK 会话继续聊；partial：把主 agent 的流式增量也发出来（前端打字效果）；
+    trace：这次调研的编号，填表时记在行上，页面能从那一行跳回来看是怎么查的。"""
     settings.agent_home.mkdir(parents=True, exist_ok=True)
     return ClaudeAgentOptions(
-        system_prompt=MAIN_SYSTEM_PROMPT + Rules(settings.output_dir / "rules.json").prompt_section(),
+        system_prompt=MAIN_SYSTEM_PROMPT + taste_section() + Rules(settings.output_dir / "rules.json").prompt_section(),
         model=settings.main_model,
         cwd=str(PROJECT_ROOT),
         env=agent_env(settings),
@@ -37,7 +40,7 @@ def build_options(
         setting_sources=["project"],
         skills=SKILLS,
         tools=AVAILABLE_TOOLS,
-        mcp_servers={"xuanpin": build_tool_server()},
+        mcp_servers={"xuanpin": build_tool_server(trace)},
         strict_mcp_config=True,
         # 派发子 agent 的工具新版叫 Agent、旧版叫 Task，两个都放行
         allowed_tools=BUILTIN_TOOLS + ["Task"] + list(TOOL_NAMES.values()),
@@ -61,7 +64,7 @@ async def run(prompt: str, settings: Settings | None = None) -> Path:
     recorder, printer = Recorder(), ConsolePrinter()
     path = new_trace_path(settings.output_dir)
     stderr_lines: list[str] = []
-    options = build_options(settings, stderr=stderr_lines.append)
+    options = build_options(settings, stderr=stderr_lines.append, trace=path.stem)
     with path.open("a", encoding="utf-8") as fp:
         def write(rec: dict) -> None:
             fp.write(dump(rec))
